@@ -1,0 +1,12 @@
+/* DukaanMitra's warm market palette: turmeric, mango and tangerine on paper white. */
+:root{--saffron:#ef7d14;--mango:#ffb21a;--marigold:#ffcb4d;--paper:#fffcf6;--ink:#302417}
+body{background:var(--paper);color:var(--ink)}
+.brand span span,.hero h2 span{color:var(--saffron)}
+.brandmark{background:linear-gradient(135deg,var(--mango),var(--saffron));box-shadow:0 5px 12px #f5c06f}
+.shop{background:#fffaf0;border-color:#ffefd1}.sidebar nav button.active{background:#fff1d8;color:#bd5f0c}.demo-note{background:#fff8ea}.demo-note span{color:#bf670f}.profile-dot{background:#ffe3a8;color:#8b4c0b}
+.hero{background:linear-gradient(110deg,#fff2d7,#fff8e8 62%,#ffeac4)}.pill{color:#b65e0c;border-color:#ffe0a8;background:#fffaf0}.speak,.primary{background:linear-gradient(135deg,var(--saffron),#f59a18);box-shadow:0 5px 14px #f4c275}.hero-orb{border-color:#fbcf792e}
+.violet .metric-icon{background:#fff0cf;color:#dc7a13}.orange .metric-icon{background:#ffe8bf;color:#d66d0c}.mint .metric-icon{background:#fff6df;color:#d98714}.rose .metric-icon{background:#fff0e3;color:#e17345}
+.reorder{border-color:#f7c76e;background:#fffaf0;color:#c2680e}.tx-icon.purchase{background:#fff0d3;color:#d27610}.ask-card{background:linear-gradient(145deg,#f07b12,#ffae22)}.ask-card p{color:#fff3d8}.ask-card button{color:#b65e0c}.suggestions span{color:#fff8e9}.alert-item button{border-color:#ffe1af;background:#fffaf2;color:#bd650d}.reminder .alert-symbol{background:#fff0d4;color:#d97912}
+.voice-stage{background:radial-gradient(circle at 50% 45%,#fff1d2 0,#fff9ef 48%,#fffdf9 78%);border-color:#ffebc9}.ambient{border-color:#ffd98d}.mic-button{background:linear-gradient(145deg,#ffad1b,#e76c11);box-shadow:0 11px 30px #efbd71}.voice-stage.listening .mic-button{background:linear-gradient(145deg,#f38a20,#dd5b15)}.wave i{background:#f5a022}.conversation-title button{background:#fff5e4;color:#bd650d}.message.ai .bubble svg{color:#df7912}.message.user .bubble{background:linear-gradient(135deg,#f28a15,#e87210)}.message small{color:#c46a0e}.command-input{border-color:#f6d8a5}.command-input button{background:#ed7a12}.status-dot{background:#ee9716}
+@keyframes pulse{50%{box-shadow:0 0 0 16px #ff941b2e,0 11px 30px #efad5a}}
+.sales-card .recharts-area-curve{stroke:var(--saffron)}.sales-card .recharts-area-area{fill:#f7b44d}.revenue .recharts-bar-rectangle path{fill:var(--saffron)}

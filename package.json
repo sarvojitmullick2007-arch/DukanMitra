@@ -1,0 +1,38 @@
+{
+  "name": "dukaanmitra",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node node_modules/vite/bin/vite.js",
+    "dev:api": "npm.cmd run build:api && node server-dist/index.js",
+    "build:api": "node node_modules/typescript/bin/tsc -p tsconfig.server.build.json",
+    "build": "node node_modules/typescript/bin/tsc -b && node node_modules/vite/bin/vite.js build",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.server.json && node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+    "preview": "node node_modules/vite/bin/vite.js preview",
+    "prisma:generate": "prisma generate",
+    "db:check": "node scripts/check-neon.mjs",
+    "prisma:migrate": "prisma migrate dev"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.1",
+    "@vitejs/plugin-react": "latest",
+    "bcryptjs": "latest",
+    "cors": "latest",
+    "dotenv": "latest",
+    "express": "latest",
+    "framer-motion": "latest",
+    "jsonwebtoken": "latest",
+    "lucide-react": "latest",
+    "multer": "latest",
+    "openai": "latest",
+    "pg": "latest",
+    "prisma": "6.19.1",
+    "react": "latest",
+    "react-dom": "latest",
+    "recharts": "latest",
+    "vite": "latest",
+    "zod": "latest"
+  },
+  "devDependencies": { "@types/bcryptjs": "latest", "@types/cors": "latest", "@types/express": "latest", "@types/jsonwebtoken": "latest", "@types/multer": "latest", "@types/node": "latest", "@types/react": "latest", "@types/react-dom": "latest", "tailwindcss": "3.4.17", "tsx": "latest", "typescript": "latest" }
+}
