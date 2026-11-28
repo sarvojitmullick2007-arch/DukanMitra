@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { Sparkles } from 'lucide-react'
+import { login, register, loginDemo, DEMO_TOKEN } from './services/api'
+
+type Props = { onAuthed: (token: string) => void }
+
+export default function Login({ onAuthed }: Props) {
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [name, setName] = useState('')
+  const [shopName, setShopName] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(''); setBusy(true)
+    try {
+      const result = mode === 'login'
+        ? await login(email, password)
+        : await register(email, password, name || undefined, shopName || undefined)
+      onAuthed(result.token)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg,#f5f7ff,#eef2ff)', padding: 20 }}>
+      <form onSubmit={submit} style={{ width: 360, background: '#fff', borderRadius: 18, padding: 28, boxShadow: '0 20px 60px rgba(80,100,180,.15)' }}>
+        <div className="brand" style={{ gap: 10, marginBottom: 18 }}>
+          <div className="brandmark"><Sparkles size={18} /></div>
+          <span>Dukaan<span>Mitra</span></span>
+        </div>
+        <h2 style={{ margin: '0 0 4px', fontSize: 22 }}>{mode === 'login' ? 'Welcome back' : 'Create your shop account'}</h2>
+        <p style={{ margin: '0 0 18px', color: '#667', fontSize: 14 }}>Voice-first inventory for your store.</p>
+        {mode === 'register' && <>
+          <label style={field}>Your name<input style={input} value={name} onChange={e => setName(e.target.value)} placeholder="Arjun Kumar" /></label>
+          <label style={field}>Shop name<input style={input} value={shopName} onChange={e => setShopName(e.target.value)} placeholder="Kumar Store" /></label>
+        </>}
+        <label style={field}>Email<input style={input} type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" /></label>
+        <label style={field}>Password<input style={input} type="password" required minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="At least 6 characters" /></label>
+        {error && <p style={{ color: '#d33', fontSize: 13, margin: '4px 0 10px' }}>{error}</p>}
+        <button className="primary" disabled={busy} style={{ width: '100%', marginTop: 6 }}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+        <button type="button" onClick={() => { setMode(m => m === 'login' ? 'register' : 'login'); setError('') }} style={link}>
+          {mode === 'login' ? 'New here? Create an account' : 'Have an account? Sign in'}
+        </button>
+        <button type="button" onClick={() => { loginDemo(); onAuthed(DEMO_TOKEN) }} style={{ ...link, marginTop: 4, color: '#889' }}>Enter temporary demo (no backend)</button>
+      </form>
+    </div>
+  )
+}
+
+const field: React.CSSProperties = { display: 'block', fontSize: 13, color: '#445', marginBottom: 12 }
+const input: React.CSSProperties = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '10px 12px', borderRadius: 10, border: '1px solid #dde2ee', fontSize: 14, outline: 'none' }
+const link: React.CSSProperties = { display: 'block', width: '100%', background: 'none', border: 'none', color: '#5873ed', fontSize: 13, marginTop: 12, cursor: 'pointer' }

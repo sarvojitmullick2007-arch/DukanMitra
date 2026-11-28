@@ -13,7 +13,7 @@ voiceRouter.post('/transcribe',requireAuth,upload.single('audio'),async(req,res,
   if(!integrations.openai) return res.status(503).json({error:'Voice transcription is unavailable until OPENAI_API_KEY is configured.'})
   if(!req.file || req.file.size<100) return res.status(400).json({error:'The recording was empty or too short.'})
   const client=new OpenAI({apiKey:env.OPENAI_API_KEY}); const bytes=new Uint8Array(req.file.buffer); const file=new File([bytes],req.file.originalname||'recording.webm',{type:req.file.mimetype})
-  const result=await client.audio.transcriptions.create({file,model:'gpt-transcribe' as never})
+  const result=await client.audio.transcriptions.create({file,model:'whisper-1'})
   const interaction=await prisma.voiceInteraction.create({data:{shopId:req.auth!.shopId,transcript:result.text,status:'TRANSCRIBED'}})
   res.json({interactionId:interaction.id,transcript:result.text})
 }catch(error){next(error)}})

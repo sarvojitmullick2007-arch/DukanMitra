@@ -12,8 +12,10 @@
     "preview": "node node_modules/vite/bin/vite.js preview",
     "prisma:generate": "prisma generate",
     "db:check": "node scripts/check-neon.mjs",
-    "prisma:migrate": "prisma migrate dev"
+    "prisma:migrate": "prisma migrate dev",
+    "db:seed": "tsx prisma/seed.ts"
   },
+  "prisma": { "seed": "tsx prisma/seed.ts" },
   "dependencies": {
     "@prisma/client": "6.19.1",
     "@vitejs/plugin-react": "latest",

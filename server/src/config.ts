@@ -1,10 +1,11 @@
 import 'dotenv/config'
 import { z } from 'zod'
 
+const blankToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v)
 const schema = z.object({
-  DATABASE_URL: z.string().url().optional(),
-  OPENAI_API_KEY: z.string().min(1).optional(),
-  JWT_SECRET: z.string().min(24).optional(),
+  DATABASE_URL: z.preprocess(blankToUndefined, z.string().optional()),
+  OPENAI_API_KEY: z.preprocess(blankToUndefined, z.string().min(1).optional()),
+  JWT_SECRET: z.preprocess(blankToUndefined, z.string().min(24).optional()),
   PORT: z.coerce.number().default(4000),
 })
 export const env = schema.parse(process.env)
