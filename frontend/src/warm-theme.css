@@ -25,6 +25,7 @@ body{
 /* Readable text on the textured brown page background */
 .sidebar,header,.card,.table-card,.metric,.hero,.voice-stage,.setting-card{color:var(--ink)}
 .page-intro p,.voice-top p{color:#e9d8c3}
+.card p,.metric p,.table-card p,.setting-card p{color:#5a4632}
 
 /* Replace white panels with peach / pale yellow */
 .sidebar,header{background:#ffe9d8;border-color:#f6d6bb}

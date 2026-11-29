@@ -1,0 +1,66 @@
+services:
+  backend:
+    build:
+      context: .
+      target: backend
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: "${DATABASE_URL:-}"
+      DATABASE_URL_UNPOOLED: "${DATABASE_URL_UNPOOLED:-}"
+      JWT_SECRET: "${JWT_SECRET:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      TRANSCRIPTION_MODEL: "${TRANSCRIPTION_MODEL:-whisper-1}"
+      FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:3000}"
+      VOICE_PROVIDER: "${VOICE_PROVIDER:-local}"
+      OPENAI_VOICE_FALLBACK_ENABLED: "${OPENAI_VOICE_FALLBACK_ENABLED:-false}"
+      WHISPER_URL: "${WHISPER_URL:-http://whisper:8080}"
+      WHISPER_MODEL: "${WHISPER_MODEL:-small}"
+      WHISPER_LANGUAGE: "${WHISPER_LANGUAGE:-auto}"
+      WHISPER_TRANSLATE: "${WHISPER_TRANSLATE:-true}"
+    expose:
+      - "4000"
+    depends_on:
+      whisper:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  whisper:
+    image: ghcr.io/ggml-org/whisper.cpp:main
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'set -e; M="$${WHISPER_MODEL:-small}"; if [ ! -f "/models/ggml-$M.bin" ]; then (cd /app && ./models/download-ggml-model.sh "$M" /models) || download-ggml-model.sh "$M" /models; fi; S=/app/build/bin/whisper-server; [ -x "$S" ] || S=whisper-server; exec "$S" --host 0.0.0.0 --port 8080 -m "/models/ggml-$M.bin" -l auto -tr'
+    environment:
+      WHISPER_MODEL: "${WHISPER_MODEL:-small}"
+    volumes:
+      - whisper-models:/models
+    ports:
+      - "8080:8080"
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 || curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        VITE_API_URL: ""
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  whisper-models:

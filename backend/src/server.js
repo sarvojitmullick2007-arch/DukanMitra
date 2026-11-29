@@ -1,6 +1,6 @@
 import express from 'express'
 import cors from 'cors'
-import { env, integrations } from './config.js'
+import { env, integrations, voice } from './config.js'
 import { voiceRouter } from './routes/voice.js'
 import { authRouter } from './routes/auth.js'
 import { productsRouter } from './routes/products.js'
@@ -8,6 +8,7 @@ import { insightsRouter } from './routes/insights.js'
 import { remindersRouter } from './routes/reminders.js'
 import { shopRouter } from './routes/shop.js'
 import { openaiClientReady } from './services/transcriber.js'
+import { whisperConfigured } from './services/whisper.js'
 const app = express()
 const isLoopback = (origin) => {
   if (!origin) return true
@@ -15,7 +16,9 @@ const isLoopback = (origin) => {
 }
 app.use(cors({ origin: (origin, cb) => cb(null, isLoopback(origin) || origin === (process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173')) }))
 app.use(express.json({ limit: '1mb' }))
-app.get('/health', (_req, res) => res.json({ ok: true, integrations, openai: { configured: integrations.openai, clientReady: openaiClientReady() }, transcription: integrations.openai && openaiClientReady() ? 'ready' : 'not_configured' }))
+const health = () => ({ ok: true, integrations, voice: { provider: voice.provider, localConfigured: whisperConfigured(), openaiConfigured: integrations.openai && openaiClientReady() }, openai: { configured: integrations.openai, clientReady: openaiClientReady() }, transcription: (voice.provider === 'local' ? whisperConfigured() : integrations.openai && openaiClientReady()) ? 'ready' : 'not_configured' })
+app.get('/health', (_req, res) => res.json(health()))
+app.get('/api/health', (_req, res) => res.json(health()))
 app.use('/api/auth', authRouter)
 app.use('/api/products', productsRouter)
 app.use('/api/insights', insightsRouter)

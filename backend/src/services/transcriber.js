@@ -1,5 +1,6 @@
 import OpenAI from 'openai'
-import { env } from '../config.js'
+import { env, voice } from '../config.js'
+import { transcribeLocal } from './whisper.js'
 
 export const TRANSCRIPTION_MODEL = env.TRANSCRIPTION_MODEL ?? 'whisper-1'
 
@@ -13,7 +14,7 @@ export function mapOpenAiError(e) {
   const err = e
   const status = err?.status ?? err?.response?.status
   if (status === 401) return { code: 'auth_failed', message: 'OpenAI rejected the API key. Verify OPENAI_API_KEY on the server.', status: 401 }
-  if (status === 402 || err?.code === 'insufficient_quota') return { code: 'insufficient_quota', message: 'OpenAI credits or billing are exhausted. Add credits to use voice.', status: 402 }
+  if (status === 402 || err?.code === 'insufficient_quota' || err?.code === 'credit_balance_exhausted') return { code: 'insufficient_quota', message: 'OpenAI credits or billing are exhausted. Add credits to use voice.', status: 402 }
   if (status === 429) return { code: 'rate_limit', message: 'OpenAI rate limit reached. Please wait a moment and retry.', status: 429 }
   if (err?.name === 'AbortError' || err?.code === 'ETIMEDOUT' || /timeout/i.test(err?.message ?? '')) return { code: 'timeout', message: 'The transcription request timed out. Please try again.', status: 504 }
   if (err?.code === 'ENOTFOUND' || err?.code === 'ECONNREFUSED' || /network|fetch failed|ENETUNREACH/i.test(err?.message ?? '')) return { code: 'network', message: 'Could not reach OpenAI. Check the server network connection.', status: 502 }
@@ -29,4 +30,10 @@ export async function transcribe(buffer, filename, mime) {
     { timeout: 30000 },
   )
   return result.text
+}
+
+export async function transcribeAuto(buffer, filename, mime) {
+  if (voice.provider === 'local') return transcribeLocal(buffer, filename, mime)
+  const text = await transcribe(buffer, filename, mime)
+  return { text, language: null, task: 'transcribe', provider: 'openai' }
 }

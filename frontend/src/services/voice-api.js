@@ -1,6 +1,6 @@
 /** Backend boundary for production voice flows. No OpenAI key is ever present here. */
 import { authFetch } from './api'
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000'
+const API_URL = import.meta.env.VITE_API_URL || ''
 
 export class VoiceError extends Error {
   constructor(message, code) { super(message); this.name = 'VoiceError'; this.code = code }

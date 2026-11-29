@@ -49,7 +49,7 @@ frontend). All `/api/*` routes except `auth` and `voice/status` require a
 
 ## Voice (auth required for transcribe/interpret/execute)
 
-- `GET /api/voice/status` → `{ mode: 'live'|'demo', integrations }` (public).
-- `POST /api/voice/transcribe` (multipart `audio`) → `{ interactionId, transcript }`; 503 without `OPENAI_API_KEY`.
-- `POST /api/voice/interpret` — `{ text }` → `{ command }`; 503 without key.
+- `GET /api/voice/status` → `{ provider, available, openai, local, transcription }` (public).
+- `POST /api/voice/transcribe` (multipart `audio`) → `{ interactionId, transcript, original, language, provider }`; 503 when the selected provider is unavailable.
+- `POST /api/voice/interpret` — `{ text }` → `{ command }`; uses the selected provider (local interpreter or OpenAI).
 - `POST /api/voice/execute` — headers `Idempotency-Key`, body `{ command, confirmed? }` → execution result (`executed` / `confirmation_required` / `already_processed` / `answered` / `clarification_required`).

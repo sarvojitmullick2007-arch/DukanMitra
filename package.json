@@ -16,7 +16,7 @@
     "prisma:migrate": "prisma migrate dev",
     "db:seed": "node database/prisma/seed.js",
     "db:check": "node database/scripts/check-neon.mjs",
-    "test": "node --test tests/units.test.js tests/schema.test.js tests/business.integration.test.js"
+    "test": "node --test tests/units.test.js tests/schema.test.js tests/local-interpreter.test.js tests/business.integration.test.js"
   },
   "prisma": {
     "schema": "database/prisma/schema.prisma",
