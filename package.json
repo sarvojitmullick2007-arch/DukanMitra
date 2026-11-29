@@ -4,19 +4,28 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node node_modules/vite/bin/vite.js",
-    "dev:api": "npm.cmd run build:api && node server-dist/index.js",
-    "build:api": "node node_modules/typescript/bin/tsc -p tsconfig.server.build.json",
-    "build": "node node_modules/typescript/bin/tsc -b && node node_modules/vite/bin/vite.js build",
-    "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.server.json && node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
-    "preview": "node node_modules/vite/bin/vite.js preview",
+    "dev": "node scripts/dev.mjs",
+    "dev:frontend": "node node_modules/vite/bin/vite.js --config frontend/vite.config.ts",
+    "dev:backend": "npm.cmd run build:api && node server-dist/server.js",
+    "build": "npm.cmd run build:frontend && npm.cmd run build:backend",
+    "build:frontend": "node node_modules/typescript/bin/tsc -b frontend/tsconfig.json && node node_modules/vite/bin/vite.js build --config frontend/vite.config.ts",
+    "build:backend": "node node_modules/typescript/bin/tsc -p backend/tsconfig.build.json",
+    "build:api": "npm.cmd run build:backend",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p backend/tsconfig.json && node node_modules/typescript/bin/tsc --noEmit -p frontend/tsconfig.json",
+    "preview": "node node_modules/vite/bin/vite.js preview --config frontend/vite.config.ts",
     "prisma:generate": "prisma generate",
-    "db:check": "node scripts/check-neon.mjs",
     "prisma:migrate": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx database/prisma/seed.ts",
+    "db:check": "node database/scripts/check-neon.mjs",
+    "test": "node --import tsx --test tests/units.test.ts tests/schema.test.ts tests/business.integration.test.ts"
   },
-  "prisma": { "seed": "tsx prisma/seed.ts" },
+  "prisma": {
+    "schema": "database/prisma/schema.prisma",
+    "seed": "tsx database/prisma/seed.ts"
+  },
   "dependencies": {
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11",
     "@prisma/client": "6.19.1",
     "@vitejs/plugin-react": "latest",
     "bcryptjs": "latest",
@@ -36,5 +45,17 @@
     "vite": "latest",
     "zod": "latest"
   },
-  "devDependencies": { "@types/bcryptjs": "latest", "@types/cors": "latest", "@types/express": "latest", "@types/jsonwebtoken": "latest", "@types/multer": "latest", "@types/node": "latest", "@types/react": "latest", "@types/react-dom": "latest", "tailwindcss": "3.4.17", "tsx": "latest", "typescript": "latest" }
+  "devDependencies": {
+    "@types/bcryptjs": "latest",
+    "@types/cors": "latest",
+    "@types/express": "latest",
+    "@types/jsonwebtoken": "latest",
+    "@types/multer": "latest",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "tailwindcss": "3.4.17",
+    "tsx": "latest",
+    "typescript": "latest"
+  }
 }

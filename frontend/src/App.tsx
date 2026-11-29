@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   Bell, Box, ChevronRight, CircleHelp, LayoutDashboard, Menu, Mic, MicOff,
-  MoreHorizontal, PackagePlus, Play, Plus, Search, Settings, Sparkles,
+  PackagePlus, Play, Plus, Search, Settings, Sparkles,
   TrendingUp, Volume2, X, Zap, ArrowUpRight, AlertTriangle, ReceiptText,
   Trash2, Pencil, LogOut, Calendar, Check
 } from 'lucide-react'
@@ -15,31 +15,13 @@ type Product = { id: string; name: string; brand: string; variant: string; qty: 
 type Tx = { id: string; type: string; item: string; qty: string; amount: number; time: string; status: string }
 type Chat = { role: 'user' | 'ai'; text: string; tag?: string }
 type Mover = { name: string; qty: number }
+type Stage = 'idle' | 'requesting' | 'recording' | 'transcribing' | 'understanding' | 'confirming' | 'executing' | 'success' | 'error'
+type Pending = { command: Record<string, unknown>; key: string; raw: string; message: string }
 
 const palette = ['#ffba35', '#ff785a', '#f29d19', '#e67918', '#19a786', '#e6a531', '#f18a22']
 const colorFor = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return palette[Math.abs(h) % palette.length] }
 const money = (n: number) => `₹${(n || 0).toLocaleString('en-IN')}`
 const nav = [['Overview', LayoutDashboard], ['Voice Assistant', Mic], ['Inventory', Box], ['Transactions', ReceiptText], ['Analytics', TrendingUp], ['Alerts', Bell], ['Settings', Settings]] as const
-
-const DEMO_PRODUCTS: Product[] = [
-  { id: 'd1', name: 'Parle-G', brand: 'Parle', variant: '800g pack', qty: 4, unit: 'packs', price: 72, cost: 58, threshold: 10, color: colorFor('Parle-G') },
-  { id: 'd2', name: 'Maggi Noodles', brand: 'Nestlé', variant: '70g pack', qty: 28, unit: 'packs', price: 14, cost: 11, threshold: 12, color: colorFor('Maggi Noodles') },
-  { id: 'd3', name: 'Amul Taaza Milk', brand: 'Amul', variant: '500ml', qty: 6, unit: 'packets', price: 29, cost: 25, threshold: 12, color: colorFor('Amul Taaza Milk') },
-  { id: 'd4', name: 'Tata Salt', brand: 'Tata', variant: '1kg', qty: 18, unit: 'packs', price: 30, cost: 25, threshold: 8, color: colorFor('Tata Salt') },
-  { id: 'd5', name: 'Aashirvaad Atta', brand: 'ITC', variant: '5kg', qty: 9, unit: 'bags', price: 285, cost: 245, threshold: 5, color: colorFor('Aashirvaad Atta') },
-  { id: 'd6', name: 'Sugar', brand: 'Loose', variant: 'per kilogram', qty: 22, unit: 'kg', price: 48, cost: 42, threshold: 10, color: colorFor('Sugar') },
-  { id: 'd7', name: 'Fortune Sunflower Oil', brand: 'Fortune', variant: '1 litre', qty: 14, unit: 'bottles', price: 155, cost: 141, threshold: 8, color: colorFor('Fortune Sunflower Oil') },
-]
-const DEMO_TXS: Tx[] = [
-  { id: 't1', type: 'Sale', item: 'Maggi Noodles', qty: '5', amount: 70, time: 'Today, 10:42 AM', status: 'Completed' },
-  { id: 't2', type: 'Purchase', item: 'Sugar', qty: '10', amount: 420, time: 'Today, 9:15 AM', status: 'Completed' },
-  { id: 't3', type: 'Sale', item: 'Tata Salt', qty: '2', amount: 60, time: 'Yesterday, 7:22 PM', status: 'Completed' },
-]
-const DEMO_SUMMARY: api.Summary = { todaySales: 130, todayPurchases: 420, inventoryValue: DEMO_PRODUCTS.reduce((a, p) => a + p.qty * p.cost, 0), lowStock: DEMO_PRODUCTS.filter(p => p.qty <= p.threshold).length }
-const DEMO_MOVERS: Mover[] = [{ name: 'Maggi Noodles', qty: 41 }, { name: 'Parle-G', qty: 28 }, { name: 'Tata Salt', qty: 19 }]
-const DEMO_SALES = [2100, 2850, 2380, 3200, 2930, 4050, 4250].map((v, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return { d: d.toISOString().slice(0, 10), v } })
-const DEMO_REMINDERS: api.Reminder[] = [{ id: 'r1', text: 'Check supplier prices', dueAt: new Date(Date.now() + 86400000).toISOString(), frequency: 'WEEKLY', completedAt: null }]
-const DEMO_SHOP: api.Shop = { id: 'shop-demo', name: 'Kumar Store', currency: 'INR', ownerName: 'Arjun Kumar', ownerEmail: 'demo@dukaanmitra.in' }
 
 function toLocalProduct(p: api.Product): Product {
   return { id: p.id, name: p.name, brand: p.brand ?? '', variant: p.variant ?? '', qty: Number(p.inventory?.quantityBase ?? 0), unit: p.baseUnit.toLowerCase(), price: Number(p.sellingPrice ?? 0), cost: Number(p.purchaseCost ?? 0), threshold: Number(p.lowStockThreshold ?? 0), color: colorFor(p.name) }
@@ -59,6 +41,7 @@ function toTx(t: api.TxRecord): Tx {
 }
 
 type Modal = null | { type: 'product'; product?: Product } | { type: 'reminder' } | { type: 'help' }
+type ExecResult = { status?: string; message?: string }
 
 export default function App() {
   const [token, setToken] = useState<string | null>(api.getToken())
@@ -72,7 +55,9 @@ export default function App() {
   const [shop, setShop] = useState<api.Shop | null>(null)
   const [chats, setChats] = useState<Chat[]>([{ role: 'ai', text: 'Namaste! I’m ready to help with your shop. You can speak or type a request.', tag: 'READY' }])
   const [input, setInput] = useState('')
-  const [state, setState] = useState<'idle' | 'listening' | 'processing' | 'done'>('idle')
+  const [stage, setStage] = useState<Stage>('idle')
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [lastFailed, setLastFailed] = useState<string | null>(null)
   const [mobileNav, setMobileNav] = useState(false)
   const [search, setSearch] = useState('')
   const [invSearch, setInvSearch] = useState('')
@@ -81,12 +66,12 @@ export default function App() {
   const [toast, setToast] = useState('')
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
+  const lastError = useRef<string | null>(null)
 
   const notify = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 3200) }
 
   const loadAll = async () => {
     if (!api.getToken()) return
-    if (token === api.DEMO_TOKEN) { setProducts(DEMO_PRODUCTS); setSummary(DEMO_SUMMARY); setMovers(DEMO_MOVERS); setSalesSeries(DEMO_SALES); setTxs(DEMO_TXS); setReminders(DEMO_REMINDERS); setShop(DEMO_SHOP); return }
     try {
       const [p, s, m, sl, t, r, sh] = await Promise.all([
         api.listProducts(), api.getSummary(), api.getTopMovers(), api.getSales('week'), api.getTransactions(), api.listReminders(), api.getShop(),
@@ -97,35 +82,50 @@ export default function App() {
   }
 
   useEffect(() => { if (token) void loadAll() }, [token])
+  useEffect(() => {
+    const handler = () => { api.clearToken(); setToken(null) }
+    window.addEventListener('dm:unauthorized', handler)
+    return () => window.removeEventListener('dm:unauthorized', handler)
+  }, [])
 
   const low = useMemo(() => products.filter(p => p.qty <= p.threshold), [products])
   const todaySales = summary?.todaySales ?? 0
   const inventoryValue = summary?.inventoryValue ?? products.reduce((a, p) => a + p.qty * p.cost, 0)
 
   const say = (text: string) => { window.speechSynthesis?.cancel(); window.speechSynthesis?.speak(new SpeechSynthesisUtterance(text)) }
-  const respond = (text: string, tag = 'COMPLETE') => { setState('done'); setChats(c => [...c, { role: 'ai', text, tag }]); say(text); setTimeout(() => setState('idle'), 1100) }
+  const respond = (text: string, tag = 'COMPLETE') => {
+    const isError = tag.startsWith('ERROR')
+    const isSuccess = tag === 'COMPLETE' || tag === 'LIVE DATA' || tag === 'ALREADY DONE'
+    setStage(isError ? 'error' : isSuccess ? 'success' : 'idle')
+    if (isError && lastError.current === text) { say(text); setTimeout(() => setStage(s => (s === 'error' ? 'idle' : s)), 1600); return }
+    lastError.current = isError ? text : null
+    setChats(c => [...c, { role: 'ai', text, tag }]); say(text)
+    setTimeout(() => setStage(s => (s === 'success' || s === 'error' ? 'idle' : s)), 1600)
+  }
 
-  const runDemo = (raw: string) => {
-    const q = raw.toLowerCase(); const num = Number(q.match(/\b(\d+(?:\.\d+)?)\b/)?.[1] || 1)
-    const product = products.find(p => q.includes(p.name.toLowerCase()) || q.includes(p.brand.toLowerCase()))
-    const isSale = /sold|sale|give/.test(q), isPurchase = /add|purchase|bought|restock|stock/.test(q)
-    if (/low stock|running low/.test(q)) { respond(low.length ? `Low stock: ${low.map(p => p.name).join(', ')}.` : 'Everything is healthy.', 'INSIGHT'); return }
-    if (/sales|earn|revenue/.test(q)) { respond(`Today's recorded sales are ${money(summary?.todaySales ?? 0)}.`, 'DEMO DATA'); return }
-    if (product && /how much|left|have|stock/.test(q) && !isSale && !isPurchase) { respond(`${product.name}: ${product.qty} ${product.unit} in stock.`, 'DEMO DATA'); return }
-    if (product && isSale) { if (product.qty < num) { respond(`Only ${product.qty} ${product.unit} of ${product.name} available.`, 'STOCK CHECK'); return } setProducts(ps => ps.map(p => p.id === product.id ? { ...p, qty: p.qty - num } : p)); setTxs(t => [{ id: crypto.randomUUID(), type: 'Sale', item: product.name, qty: String(num), amount: product.price * num, time: 'Today, just now', status: 'Completed' }, ...t]); respond(`Sold ${num} ${product.unit} of ${product.name}. ${product.qty - num} remain.`); return }
-    if (product && isPurchase) { setProducts(ps => ps.map(p => p.id === product.id ? { ...p, qty: p.qty + num } : p)); setTxs(t => [{ id: crypto.randomUUID(), type: 'Purchase', item: product.name, qty: String(num), amount: product.cost * num, time: 'Today, just now', status: 'Completed' }, ...t]); respond(`Added ${num} ${product.unit} of ${product.name}.`); return }
-    respond('Try “Sell 2 packs of Maggi” or “Add 10 kg sugar”.', 'TRY AGAIN')
+  const execCommand = async (command: Record<string, unknown>, key: string, confirmed: boolean, raw: string) => {
+    setStage('executing'); setLastFailed(null)
+    try {
+      const result = await execute(command, key, confirmed) as ExecResult
+      if (result.status === 'confirmation_required') {
+        setPending({ command, key, raw, message: result.message ?? 'Please confirm this action.' })
+        setStage('confirming'); setChats(c => [...c, { role: 'ai', text: result.message ?? 'Please confirm.', tag: 'CONFIRM' }]); say(result.message ?? 'Please confirm.'); return
+      }
+      setPending(null)
+      await loadAll()
+      respond(result.message ?? 'Done.', result.status === 'already_processed' ? 'ALREADY DONE' : 'LIVE DATA')
+    } catch (e) {
+      setStage('error'); setLastFailed(raw)
+      respond(e instanceof Error ? e.message : 'I could not complete that request.', 'ERROR')
+    }
   }
 
   const runCommand = async (raw: string) => {
-    if (token === api.DEMO_TOKEN) { runDemo(raw); return }
-    setState('processing')
+    setStage('understanding'); setPending(null); setLastFailed(null)
     try {
       const { command } = await interpret(raw)
-      const result = await execute(command, crypto.randomUUID()) as { message?: string }
-      await loadAll()
-      respond(result?.message ?? 'Done.', 'LIVE DATA')
-    } catch (e) { respond(e instanceof Error ? e.message : 'I could not complete that request.', 'ERROR') }
+      await execCommand(command as Record<string, unknown>, crypto.randomUUID(), false, raw)
+    } catch (e) { setStage('error'); setLastFailed(raw); respond(e instanceof Error ? e.message : 'I could not understand that request.', 'ERROR') }
   }
 
   const handleCommand = (raw: string) => {
@@ -134,54 +134,68 @@ export default function App() {
     void runCommand(command)
   }
 
+  const confirmPending = () => { if (pending) { const p = pending; setPending(null); void execCommand(p.command, p.key, true, p.raw) } }
+  const cancelPending = () => { setPending(null); setStage('idle'); respond('Cancelled. No changes were made.', 'CANCELLED') }
+  const editPending = () => { if (pending) { setInput(pending.raw); setPending(null); setStage('idle') } }
+  const retry = () => { if (lastFailed) { const raw = lastFailed; setLastFailed(null); setChats(c => [...c, { role: 'user', text: raw }]); void runCommand(raw) } }
+
   const mic = async () => {
-    if (state === 'listening') { recorder.current?.stop(); return }
-    if (!navigator.mediaDevices?.getUserMedia) { respond('Microphone recording is not available in this browser. You can type your request below.', 'VOICE UNAVAILABLE'); return }
+    if (stage === 'recording') { recorder.current?.stop(); return }
+    if (stage === 'requesting' || stage === 'transcribing' || stage === 'understanding' || stage === 'executing') return
+    if (!window.isSecureContext) { respond('Microphone access requires HTTPS or localhost.', 'VOICE UNAVAILABLE'); return }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { respond('Voice recording is not supported in this browser. You can type a request below.', 'VOICE UNAVAILABLE'); return }
+    setStage('requesting')
+    let stream: MediaStream
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); chunks.current = []
-      const r = new MediaRecorder(stream); recorder.current = r
-      r.ondataavailable = e => chunks.current.push(e.data)
-      r.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop()); setState('processing')
-        if (token === api.DEMO_TOKEN) { respond('Voice transcription needs the backend. Type a request in this temporary demo.', 'DEMO MODE'); return }
-        try {
-          const blob = new Blob(chunks.current, { type: 'audio/webm' })
-          const { transcript } = await uploadRecording(blob, token!)
-          setChats(c => [...c, { role: 'user', text: transcript }])
-          const { command } = await interpret(transcript)
-          const result = await execute(command, crypto.randomUUID()) as { message?: string }
-          await loadAll(); respond(result?.message ?? 'Done.', 'LIVE DATA')
-        } catch (e) { respond(e instanceof Error ? e.message : 'Voice processing failed.', 'ERROR') }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch (err) {
+      setStage('idle')
+      const name = (err as DOMException)?.name
+      const msg = name === 'NotAllowedError' ? 'Microphone permission was denied. Allow access and try again.' : name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Could not start the microphone.'
+      respond(msg, 'VOICE UNAVAILABLE'); return
+    }
+    chunks.current = []
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t))
+    let r: MediaRecorder
+    try { r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined) }
+    catch { stream.getTracks().forEach(t => t.stop()); setStage('idle'); respond('Could not start recording on this device.', 'VOICE UNAVAILABLE'); return }
+    recorder.current = r
+    const tracks = stream.getTracks()
+    r.ondataavailable = e => { if (e.data.size > 0) chunks.current.push(e.data) }
+    r.onstop = async () => {
+      tracks.forEach(t => t.stop()); recorder.current = null
+      const blob = new Blob(chunks.current, { type: r.mimeType || 'audio/webm' })
+      if (blob.size < 100) { setStage('idle'); respond('The recording was empty. Please record again.', 'ERROR'); return }
+      setStage('transcribing')
+      try {
+        const { transcript } = await uploadRecording(blob, token!)
+        setChats(c => [...c, { role: 'user', text: transcript }]); setStage('understanding')
+        const { command } = await interpret(transcript)
+        await execCommand(command as Record<string, unknown>, crypto.randomUUID(), false, transcript)
+      } catch (e) {
+        const code = (e as { code?: string })?.code
+        respond(e instanceof Error ? e.message : 'Voice processing failed.', code ? `ERROR · ${code}` : 'ERROR')
       }
-      r.start(); setState('listening')
-    } catch { respond('Microphone permission was not granted. You can still type a request.', 'VOICE UNAVAILABLE') }
+    }
+    r.start(); setStage('recording')
   }
 
   const saveProduct = async (input: api.ProductInput, id?: string) => {
-    if (token === api.DEMO_TOKEN) {
-      if (id) setProducts(ps => ps.map(p => p.id === id ? { ...p, name: input.name, brand: input.brand ?? '', variant: input.variant ?? '', qty: input.quantityBase ?? p.qty, price: input.sellingPrice ?? p.price, cost: input.purchaseCost ?? p.cost, threshold: input.lowStockThreshold ?? p.threshold } : p))
-      else setProducts(ps => [...ps, { id: crypto.randomUUID(), name: input.name, brand: input.brand ?? '', variant: input.variant ?? '', qty: input.quantityBase ?? 0, unit: input.baseUnit.toLowerCase(), price: input.sellingPrice ?? 0, cost: input.purchaseCost ?? 0, threshold: input.lowStockThreshold ?? 0, color: colorFor(input.name) }])
-      setModal(null); notify(id ? 'Product updated.' : 'Product added.'); return
-    }
     try { if (id) await api.updateProduct(id, input); else await api.createProduct(input); await loadAll(); setModal(null); notify(id ? 'Product updated.' : 'Product added.') }
     catch (e) { notify(e instanceof Error ? e.message : 'Could not save product.') }
   }
   const removeProduct = async (p: Product) => {
     if (!confirm(`Delete ${p.name}? This cannot be undone.`)) return
-    if (token === api.DEMO_TOKEN) { setProducts(ps => ps.filter(x => x.id !== p.id)); notify(`${p.name} deleted.`); return }
     try { await api.deleteProduct(p.id); await loadAll(); notify(`${p.name} deleted.`) } catch (e) { notify(e instanceof Error ? e.message : 'Delete failed.') }
   }
   const addReminder = async (text: string, dueAt: string, frequency: 'ONCE' | 'DAILY' | 'WEEKLY') => {
-    if (token === api.DEMO_TOKEN) { setReminders(r => [...r, { id: crypto.randomUUID(), text, dueAt, frequency, completedAt: null }]); setModal(null); notify('Reminder created.'); return }
     try { await api.createReminder(text, dueAt, frequency); await loadAll(); setModal(null); notify('Reminder created.') } catch (e) { notify(e instanceof Error ? e.message : 'Could not create reminder.') }
   }
   const toggleReminder = async (r: api.Reminder) => {
-    if (token === api.DEMO_TOKEN) { setReminders(rs => rs.map(x => x.id === r.id ? { ...x, completedAt: x.completedAt ? null : new Date().toISOString() } : x)); return }
     try { await api.updateReminder(r.id, { completed: !r.completedAt }); await loadAll() } catch (e) { notify(e instanceof Error ? e.message : 'Update failed.') }
   }
   const removeReminder = async (r: api.Reminder) => {
     if (!confirm('Delete this reminder?')) return
-    if (token === api.DEMO_TOKEN) { setReminders(rs => rs.filter(x => x.id !== r.id)); notify('Reminder deleted.'); return }
     try { await api.deleteReminder(r.id); await loadAll(); notify('Reminder deleted.') } catch (e) { notify(e instanceof Error ? e.message : 'Delete failed.') }
   }
 
@@ -195,12 +209,12 @@ export default function App() {
 
   const content =
     page === 'Overview' ? <Overview products={products} todaySales={todaySales} purchasesToday={summary?.todayPurchases ?? 0} inventoryValue={inventoryValue} low={low} series={salesSeries} onVoice={() => setPage('Voice Assistant')} onInventory={() => setPage('Inventory')} onAlerts={() => setPage('Alerts')} onAnalytics={() => setPage('Analytics')} /> :
-    page === 'Voice Assistant' ? <Voice chats={chats} state={state} input={input} setInput={setInput} submit={handleCommand} mic={mic} say={say} /> :
+    page === 'Voice Assistant' ? <Voice chats={chats} stage={stage} input={input} setInput={setInput} submit={handleCommand} mic={mic} say={say} pending={pending} onConfirm={confirmPending} onCancel={cancelPending} onEdit={editPending} onRetry={retry} canRetry={!!lastFailed && stage === 'error'} /> :
     page === 'Inventory' ? <Inventory products={filtered} total={products.length} search={invSearch} setSearch={setInvSearch} filter={stockFilter} setFilter={setStockFilter} onAdd={() => setModal({ type: 'product' })} onEdit={p => setModal({ type: 'product', product: p })} onDelete={removeProduct} onVoice={() => setPage('Voice Assistant')} /> :
     page === 'Transactions' ? <Transactions txs={txs} onVoice={() => setPage('Voice Assistant')} /> :
     page === 'Analytics' ? <Analytics series={salesSeries} total={salesSeries.reduce((a, x) => a + x.v, 0)} movers={movers} onVoice={() => setPage('Voice Assistant')} /> :
     page === 'Alerts' ? <Alerts low={low} reminders={reminders} onVoice={() => setPage('Voice Assistant')} onCreate={() => setModal({ type: 'reminder' })} onToggle={toggleReminder} onDelete={removeReminder} /> :
-    <SettingsPage shop={shop} onSave={async patch => { if (token === api.DEMO_TOKEN) { setShop(s => ({ ...(s ?? DEMO_SHOP), ...patch })); notify('Settings saved.'); return } try { setShop(await api.updateShop(patch)); notify('Settings saved.') } catch (e) { notify(e instanceof Error ? e.message : 'Save failed.') } }} onHelp={() => setModal({ type: 'help' })} onLogout={() => { api.logout(); setToken(null) }} />
+    <SettingsPage shop={shop} onSave={async patch => { try { setShop(await api.updateShop(patch)); notify('Settings saved.') } catch (e) { notify(e instanceof Error ? e.message : 'Save failed.') } }} onHelp={() => setModal({ type: 'help' })} onLogout={() => { api.logout(); setToken(null) }} />
 
   return (
     <div className="app">
@@ -208,7 +222,7 @@ export default function App() {
         <div className="brand"><div className="brandmark"><Sparkles size={18} /></div><span>Dukaan<span>Mitra</span></span></div>
         <div className="shop"><div className="shop-avatar">{(shop?.name ?? 'S').slice(0, 2).toUpperCase()}</div><div><b>{shop?.name ?? 'My Store'}</b><small>{shop?.currency ?? 'INR'}</small></div><ChevronRight size={16} /></div>
         <nav>{nav.map(([n, I]) => <button key={n} className={page === n ? 'active' : ''} onClick={() => { setPage(n); setMobileNav(false) }}><I size={19} />{n}{n === 'Alerts' && low.length > 0 && <em>{low.length}</em>}</button>)}</nav>
-        <div className="demo-note"><span><Zap size={15} /> {token === api.DEMO_TOKEN ? 'TEMP DEMO' : 'LIVE CONNECTED'}</span><p>{token === api.DEMO_TOKEN ? 'Temporary local sample data. Sign in with a real account for live sync.' : 'Your shop data is synced with the secure backend.'}</p></div>
+        <div className="demo-note"><span><Zap size={15} /> LIVE CONNECTED</span><p>Your shop data is synced with the secure backend.</p></div>
         <div className="profile"><div className="profile-dot">{(shop?.ownerName ?? 'A')[0]}</div><div><b>{shop?.ownerName ?? 'Owner'}</b><small>Shop owner</small></div><button className="icon" title="Sign out" onClick={() => { api.logout(); setToken(null) }}><LogOut size={18} /></button></div>
       </aside>
       <main>
@@ -261,19 +275,35 @@ function Overview({ products, todaySales, purchasesToday, inventoryValue, low, s
   </div>
 }
 
-function Voice({ chats, state, input, setInput, submit, mic, say }: { chats: Chat[]; state: string; input: string; setInput: (x: string) => void; submit: (x: string) => void; mic: () => void; say: (x: string) => void }) {
+const stageText: Record<Stage, { title: string; sub: string }> = {
+  idle: { title: 'Tap to speak', sub: 'Try “I sold 3 Maggi packs”' },
+  requesting: { title: 'Requesting microphone…', sub: 'Allow microphone access to speak.' },
+  recording: { title: 'Listening… tap to finish', sub: 'I’m recording securely on this device.' },
+  transcribing: { title: 'Transcribing…', sub: 'Converting your speech to text.' },
+  understanding: { title: 'Understanding your request…', sub: 'Finding the product and the action.' },
+  confirming: { title: 'Please confirm', sub: 'Check the details before I change your records.' },
+  executing: { title: 'Updating your shop records…', sub: 'Validating stock and saving the transaction.' },
+  success: { title: 'Done!', sub: 'Your records are up to date.' },
+  error: { title: 'Something went wrong', sub: 'You can retry or rephrase your request.' },
+}
+
+function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onConfirm, onCancel, onEdit, onRetry, canRetry }: { chats: Chat[]; stage: Stage; input: string; setInput: (x: string) => void; submit: (x: string) => void; mic: () => void; say: (x: string) => void; pending: Pending | null; onConfirm: () => void; onCancel: () => void; onEdit: () => void; onRetry: () => void; canRetry: boolean }) {
   const latest = chats[chats.length - 1]
-  const multiplier = state === 'listening' ? 42 : 12
+  const multiplier = stage === 'recording' ? 42 : 12
+  const busy = stage === 'requesting' || stage === 'transcribing' || stage === 'understanding' || stage === 'executing'
+  const t = stageText[stage]
   return <div className="page voice-page">
     <section className="voice-top"><div><span className="pill"><span className="status-dot"></span> ASSISTANT ONLINE</span><h2>Talk to your shop</h2><p>Speak naturally in English or Hinglish. I’ll handle the details.</p></div><div className="voice-cap"><Volume2 size={18} /><span>Hindi & English ready</span></div></section>
-    <section className={'voice-stage ' + state}>
+    <section className={'voice-stage ' + stage}>
       <div className="ambient a1" /><div className="ambient a2" />
       <div className="wave">{Array.from({ length: 31 }, (_, i) => <i key={i} style={{ height: `${14 + Math.abs(Math.sin(i * 1.75)) * multiplier}px` }} />)}</div>
-      <motion.button aria-label="Start voice recording" className="mic-button" onClick={mic} animate={{ scale: state === 'listening' ? [1, 1.07, 1] : 1, rotate: state === 'processing' ? 360 : 0 }} transition={{ duration: state === 'processing' ? 1 : 1.4, repeat: state === 'processing' || state === 'listening' ? Infinity : 0, ease: 'easeInOut' }}>{state === 'listening' ? <MicOff size={38} /> : state === 'processing' ? <Sparkles size={34} /> : <Mic size={38} />}</motion.button>
-      <h3>{state === 'listening' ? 'Listening… tap to finish' : state === 'processing' ? 'Understanding your request…' : state === 'done' ? 'Done!' : 'Tap to speak'}</h3>
-      <p>{state === 'listening' ? 'I’m recording securely on this device.' : state === 'processing' ? 'Checking your command against shop records.' : 'Try “I sold 3 Maggi packs”'}</p>
-      {state === 'listening' && <button className="cancel" onClick={mic}><X size={15} /> Cancel recording</button>}
-      <form className="command-input" onSubmit={e => { e.preventDefault(); submit(input) }}><input placeholder="Or type a request, e.g. add 10 kg sugar" value={input} onChange={e => setInput(e.target.value)} /><button className="primary" type="submit">Send</button></form>
+      <motion.button aria-label="Start voice recording" className="mic-button" onClick={mic} animate={{ scale: stage === 'recording' ? [1, 1.07, 1] : 1, rotate: busy ? 360 : 0 }} transition={{ duration: busy ? 1 : 1.4, repeat: busy || stage === 'recording' ? Infinity : 0, ease: 'easeInOut' }}>{stage === 'recording' ? <MicOff size={38} /> : busy ? <Sparkles size={34} /> : <Mic size={38} />}</motion.button>
+      <h3>{t.title}</h3>
+      <p>{t.sub}</p>
+      {stage === 'recording' && <button className="cancel" onClick={mic}><X size={15} /> Cancel recording</button>}
+      {pending && stage === 'confirming' && <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', justifyContent: 'center' }}><button className="primary" onClick={onConfirm}><Check size={15} /> Confirm</button><button onClick={onEdit}><Pencil size={15} /> Edit</button><button onClick={onCancel}><X size={15} /> Cancel</button></div>}
+      {canRetry && <button style={{ marginTop: 12 }} onClick={onRetry}>Retry last request</button>}
+      {!pending && <form className="command-input" onSubmit={e => { e.preventDefault(); submit(input) }}><input placeholder="Or type a request, e.g. add 10 kg sugar" value={input} onChange={e => setInput(e.target.value)} /><button className="primary" type="submit">Send</button></form>}
     </section>
     <section className="conversation">
       <div className="conversation-title"><div><p>CONVERSATION</p><h3>Today’s assistant activity</h3></div><button onClick={() => say(latest?.text || '')}><Play size={14} /> Replay last response</button></div>

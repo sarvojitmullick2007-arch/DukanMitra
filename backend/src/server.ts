@@ -7,8 +7,9 @@ import { productsRouter } from './routes/products.js'
 import { insightsRouter } from './routes/insights.js'
 import { remindersRouter } from './routes/reminders.js'
 import { shopRouter } from './routes/shop.js'
+import { openaiClientReady } from './services/transcriber.js'
 const app=express(); app.use(cors({origin:process.env.FRONTEND_ORIGIN??'http://localhost:5173'}));app.use(express.json({limit:'1mb'}))
-app.get('/health',(_req,res)=>res.json({ok:true,integrations}))
+app.get('/health',(_req,res)=>res.json({ok:true,integrations,openai:{configured:integrations.openai,clientReady:openaiClientReady()},transcription:integrations.openai&&openaiClientReady()?'ready':'not_configured'}))
 app.use('/api/auth',authRouter)
 app.use('/api/products',productsRouter)
 app.use('/api/insights',insightsRouter)

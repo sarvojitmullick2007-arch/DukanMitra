@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.server.json",
-  "compilerOptions": {
-    "noEmit": false,
-    "outDir": "./server-dist",
-    "rootDir": "./server/src",
-    "sourceMap": true
-  }
-}

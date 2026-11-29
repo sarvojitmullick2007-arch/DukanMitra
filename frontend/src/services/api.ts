@@ -1,8 +1,5 @@
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000'
 const TOKEN_KEY = 'dm_token'
-export const DEMO_TOKEN = 'demo-temporary-token'
-export const isDemo = () => getToken() === DEMO_TOKEN
-export function loginDemo() { localStorage.setItem(TOKEN_KEY, DEMO_TOKEN) }
 
 export function getToken(): string | null { return localStorage.getItem(TOKEN_KEY) }
 export function setToken(token: string) { localStorage.setItem(TOKEN_KEY, token) }
@@ -15,6 +12,7 @@ export async function authFetch(path: string, opts: RequestInit = {}) {
   if (opts.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   const response = await fetch(`${API_URL}${path}`, { ...opts, headers })
   if (!response.ok) {
+    if (response.status === 401) { clearToken(); window.dispatchEvent(new Event('dm:unauthorized')) }
     const body = await response.json().catch(() => ({}))
     throw new Error(body.error ?? `Request failed (${response.status}).`)
   }

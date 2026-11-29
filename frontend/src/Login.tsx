@@ -1,8 +1,12 @@
 import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
-import { login, register, loginDemo, DEMO_TOKEN } from './services/api'
+import { login, register } from './services/api'
 
 type Props = { onAuthed: (token: string) => void }
+
+const TEST_EMAIL = import.meta.env.VITE_TEST_EMAIL as string | undefined
+const TEST_PASSWORD = import.meta.env.VITE_TEST_PASSWORD as string | undefined
+const canAutofill = Boolean(import.meta.env.DEV && TEST_EMAIL && TEST_PASSWORD)
 
 export default function Login({ onAuthed }: Props) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -45,7 +49,7 @@ export default function Login({ onAuthed }: Props) {
         <button type="button" onClick={() => { setMode(m => m === 'login' ? 'register' : 'login'); setError('') }} style={link}>
           {mode === 'login' ? 'New here? Create an account' : 'Have an account? Sign in'}
         </button>
-        <button type="button" onClick={() => { loginDemo(); onAuthed(DEMO_TOKEN) }} style={{ ...link, marginTop: 4, color: '#889' }}>Enter temporary demo (no backend)</button>
+        {canAutofill && mode === 'login' && <button type="button" onClick={() => { setEmail(TEST_EMAIL!); setPassword(TEST_PASSWORD!); setError('') }} style={{ ...link, marginTop: 4, color: '#889' }}>Autofill Test Credentials</button>}
       </form>
     </div>
   )

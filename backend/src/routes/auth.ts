@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Request, type Response, type NextFunction } from 'express'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { z } from 'zod'
@@ -6,6 +6,18 @@ import { env } from '../config.js'
 import { prisma } from '../lib/prisma.js'
 
 export const authRouter = Router()
+
+const hits = new Map<string, { count: number; reset: number }>()
+function rateLimit(req: Request, res: Response, next: NextFunction) {
+  const key = req.ip ?? 'unknown'
+  const now = Date.now()
+  const entry = hits.get(key)
+  if (!entry || entry.reset < now) { hits.set(key, { count: 1, reset: now + 15 * 60 * 1000 }); return next() }
+  entry.count += 1
+  if (entry.count > 20) return res.status(429).json({ error: 'Too many attempts. Please try again later.' })
+  next()
+}
+authRouter.use(rateLimit)
 
 const credentials = z.object({
   email: z.string().email(),
