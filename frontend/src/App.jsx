@@ -11,22 +11,15 @@ import { uploadRecording, interpret, execute } from './services/voice-api'
 import * as api from './services/api'
 import Login from './Login'
 
-type Product = { id: string; name: string; brand: string; variant: string; qty: number; unit: string; price: number; cost: number; threshold: number; color: string }
-type Tx = { id: string; type: string; item: string; qty: string; amount: number; time: string; status: string }
-type Chat = { role: 'user' | 'ai'; text: string; tag?: string }
-type Mover = { name: string; qty: number }
-type Stage = 'idle' | 'requesting' | 'recording' | 'transcribing' | 'understanding' | 'confirming' | 'executing' | 'success' | 'error'
-type Pending = { command: Record<string, unknown>; key: string; raw: string; message: string }
-
 const palette = ['#ffba35', '#ff785a', '#f29d19', '#e67918', '#19a786', '#e6a531', '#f18a22']
-const colorFor = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return palette[Math.abs(h) % palette.length] }
-const money = (n: number) => `₹${(n || 0).toLocaleString('en-IN')}`
-const nav = [['Overview', LayoutDashboard], ['Voice Assistant', Mic], ['Inventory', Box], ['Transactions', ReceiptText], ['Analytics', TrendingUp], ['Alerts', Bell], ['Settings', Settings]] as const
+const colorFor = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return palette[Math.abs(h) % palette.length] }
+const money = (n) => `₹${(n || 0).toLocaleString('en-IN')}`
+const nav = [['Overview', LayoutDashboard], ['Voice Assistant', Mic], ['Inventory', Box], ['Transactions', ReceiptText], ['Analytics', TrendingUp], ['Alerts', Bell], ['Settings', Settings]]
 
-function toLocalProduct(p: api.Product): Product {
+function toLocalProduct(p) {
   return { id: p.id, name: p.name, brand: p.brand ?? '', variant: p.variant ?? '', qty: Number(p.inventory?.quantityBase ?? 0), unit: p.baseUnit.toLowerCase(), price: Number(p.sellingPrice ?? 0), cost: Number(p.purchaseCost ?? 0), threshold: Number(p.lowStockThreshold ?? 0), color: colorFor(p.name) }
 }
-function toTx(t: api.TxRecord): Tx {
+function toTx(t) {
   const items = t.sale?.items ?? t.purchase?.items ?? []
   const first = items[0]
   const type = t.type === 'SALE' ? 'Sale' : t.type === 'PURCHASE' ? 'Purchase' : t.type === 'ADJUSTMENT' ? 'Adjustment' : 'Reversal'
@@ -40,35 +33,32 @@ function toTx(t: api.TxRecord): Tx {
   }
 }
 
-type Modal = null | { type: 'product'; product?: Product } | { type: 'reminder' } | { type: 'help' }
-type ExecResult = { status?: string; message?: string }
-
 export default function App() {
-  const [token, setToken] = useState<string | null>(api.getToken())
+  const [token, setToken] = useState(api.getToken())
   const [page, setPage] = useState('Overview')
-  const [products, setProducts] = useState<Product[]>([])
-  const [summary, setSummary] = useState<api.Summary | null>(null)
-  const [movers, setMovers] = useState<Mover[]>([])
-  const [salesSeries, setSalesSeries] = useState<{ d: string; v: number }[]>([])
-  const [txs, setTxs] = useState<Tx[]>([])
-  const [reminders, setReminders] = useState<api.Reminder[]>([])
-  const [shop, setShop] = useState<api.Shop | null>(null)
-  const [chats, setChats] = useState<Chat[]>([{ role: 'ai', text: 'Namaste! I’m ready to help with your shop. You can speak or type a request.', tag: 'READY' }])
+  const [products, setProducts] = useState([])
+  const [summary, setSummary] = useState(null)
+  const [movers, setMovers] = useState([])
+  const [salesSeries, setSalesSeries] = useState([])
+  const [txs, setTxs] = useState([])
+  const [reminders, setReminders] = useState([])
+  const [shop, setShop] = useState(null)
+  const [chats, setChats] = useState([{ role: 'ai', text: 'Namaste! I’m ready to help with your shop. You can speak or type a request.', tag: 'READY' }])
   const [input, setInput] = useState('')
-  const [stage, setStage] = useState<Stage>('idle')
-  const [pending, setPending] = useState<Pending | null>(null)
-  const [lastFailed, setLastFailed] = useState<string | null>(null)
+  const [stage, setStage] = useState('idle')
+  const [pending, setPending] = useState(null)
+  const [lastFailed, setLastFailed] = useState(null)
   const [mobileNav, setMobileNav] = useState(false)
   const [search, setSearch] = useState('')
   const [invSearch, setInvSearch] = useState('')
-  const [stockFilter, setStockFilter] = useState<'all' | 'low'>('all')
-  const [modal, setModal] = useState<Modal>(null)
+  const [stockFilter, setStockFilter] = useState('all')
+  const [modal, setModal] = useState(null)
   const [toast, setToast] = useState('')
-  const recorder = useRef<MediaRecorder | null>(null)
-  const chunks = useRef<Blob[]>([])
-  const lastError = useRef<string | null>(null)
+  const recorder = useRef(null)
+  const chunks = useRef([])
+  const lastError = useRef(null)
 
-  const notify = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 3200) }
+  const notify = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3200) }
 
   const loadAll = async () => {
     if (!api.getToken()) return
@@ -92,8 +82,8 @@ export default function App() {
   const todaySales = summary?.todaySales ?? 0
   const inventoryValue = summary?.inventoryValue ?? products.reduce((a, p) => a + p.qty * p.cost, 0)
 
-  const say = (text: string) => { window.speechSynthesis?.cancel(); window.speechSynthesis?.speak(new SpeechSynthesisUtterance(text)) }
-  const respond = (text: string, tag = 'COMPLETE') => {
+  const say = (text) => { window.speechSynthesis?.cancel(); window.speechSynthesis?.speak(new SpeechSynthesisUtterance(text)) }
+  const respond = (text, tag = 'COMPLETE') => {
     const isError = tag.startsWith('ERROR')
     const isSuccess = tag === 'COMPLETE' || tag === 'LIVE DATA' || tag === 'ALREADY DONE'
     setStage(isError ? 'error' : isSuccess ? 'success' : 'idle')
@@ -103,10 +93,10 @@ export default function App() {
     setTimeout(() => setStage(s => (s === 'success' || s === 'error' ? 'idle' : s)), 1600)
   }
 
-  const execCommand = async (command: Record<string, unknown>, key: string, confirmed: boolean, raw: string) => {
+  const execCommand = async (command, key, confirmed, raw) => {
     setStage('executing'); setLastFailed(null)
     try {
-      const result = await execute(command, key, confirmed) as ExecResult
+      const result = await execute(command, key, confirmed)
       if (result.status === 'confirmation_required') {
         setPending({ command, key, raw, message: result.message ?? 'Please confirm this action.' })
         setStage('confirming'); setChats(c => [...c, { role: 'ai', text: result.message ?? 'Please confirm.', tag: 'CONFIRM' }]); say(result.message ?? 'Please confirm.'); return
@@ -120,15 +110,15 @@ export default function App() {
     }
   }
 
-  const runCommand = async (raw: string) => {
+  const runCommand = async (raw) => {
     setStage('understanding'); setPending(null); setLastFailed(null)
     try {
       const { command } = await interpret(raw)
-      await execCommand(command as Record<string, unknown>, crypto.randomUUID(), false, raw)
+      await execCommand(command, crypto.randomUUID(), false, raw)
     } catch (e) { setStage('error'); setLastFailed(raw); respond(e instanceof Error ? e.message : 'I could not understand that request.', 'ERROR') }
   }
 
-  const handleCommand = (raw: string) => {
+  const handleCommand = (raw) => {
     const command = raw.trim(); if (!command) return
     setChats(c => [...c, { role: 'user', text: command }]); setInput('')
     void runCommand(command)
@@ -145,18 +135,18 @@ export default function App() {
     if (!window.isSecureContext) { respond('Microphone access requires HTTPS or localhost.', 'VOICE UNAVAILABLE'); return }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { respond('Voice recording is not supported in this browser. You can type a request below.', 'VOICE UNAVAILABLE'); return }
     setStage('requesting')
-    let stream: MediaStream
+    let stream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (err) {
       setStage('idle')
-      const name = (err as DOMException)?.name
+      const name = err?.name
       const msg = name === 'NotAllowedError' ? 'Microphone permission was denied. Allow access and try again.' : name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Could not start the microphone.'
       respond(msg, 'VOICE UNAVAILABLE'); return
     }
     chunks.current = []
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t))
-    let r: MediaRecorder
+    let r
     try { r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined) }
     catch { stream.getTracks().forEach(t => t.stop()); setStage('idle'); respond('Could not start recording on this device.', 'VOICE UNAVAILABLE'); return }
     recorder.current = r
@@ -168,33 +158,33 @@ export default function App() {
       if (blob.size < 100) { setStage('idle'); respond('The recording was empty. Please record again.', 'ERROR'); return }
       setStage('transcribing')
       try {
-        const { transcript } = await uploadRecording(blob, token!)
+        const { transcript } = await uploadRecording(blob, token)
         setChats(c => [...c, { role: 'user', text: transcript }]); setStage('understanding')
         const { command } = await interpret(transcript)
-        await execCommand(command as Record<string, unknown>, crypto.randomUUID(), false, transcript)
+        await execCommand(command, crypto.randomUUID(), false, transcript)
       } catch (e) {
-        const code = (e as { code?: string })?.code
+        const code = e?.code
         respond(e instanceof Error ? e.message : 'Voice processing failed.', code ? `ERROR · ${code}` : 'ERROR')
       }
     }
     r.start(); setStage('recording')
   }
 
-  const saveProduct = async (input: api.ProductInput, id?: string) => {
+  const saveProduct = async (input, id) => {
     try { if (id) await api.updateProduct(id, input); else await api.createProduct(input); await loadAll(); setModal(null); notify(id ? 'Product updated.' : 'Product added.') }
     catch (e) { notify(e instanceof Error ? e.message : 'Could not save product.') }
   }
-  const removeProduct = async (p: Product) => {
+  const removeProduct = async (p) => {
     if (!confirm(`Delete ${p.name}? This cannot be undone.`)) return
     try { await api.deleteProduct(p.id); await loadAll(); notify(`${p.name} deleted.`) } catch (e) { notify(e instanceof Error ? e.message : 'Delete failed.') }
   }
-  const addReminder = async (text: string, dueAt: string, frequency: 'ONCE' | 'DAILY' | 'WEEKLY') => {
+  const addReminder = async (text, dueAt, frequency) => {
     try { await api.createReminder(text, dueAt, frequency); await loadAll(); setModal(null); notify('Reminder created.') } catch (e) { notify(e instanceof Error ? e.message : 'Could not create reminder.') }
   }
-  const toggleReminder = async (r: api.Reminder) => {
+  const toggleReminder = async (r) => {
     try { await api.updateReminder(r.id, { completed: !r.completedAt }); await loadAll() } catch (e) { notify(e instanceof Error ? e.message : 'Update failed.') }
   }
-  const removeReminder = async (r: api.Reminder) => {
+  const removeReminder = async (r) => {
     if (!confirm('Delete this reminder?')) return
     try { await api.deleteReminder(r.id); await loadAll(); notify('Reminder deleted.') } catch (e) { notify(e instanceof Error ? e.message : 'Delete failed.') }
   }
@@ -245,11 +235,11 @@ export default function App() {
   )
 }
 
-function Metric({ label, value, delta, icon, shade }: { label: string; value: string; delta: string; icon: any; shade: string }) {
+function Metric({ label, value, delta, icon, shade }) {
   return <article className={'metric ' + shade}><div className="metric-icon">{icon}</div><p>{label}</p><h3>{value}</h3><small>{delta}</small></article>
 }
 
-function Overview({ products, todaySales, purchasesToday, inventoryValue, low, series, onVoice, onInventory, onAlerts, onAnalytics }: { products: Product[]; todaySales: number; purchasesToday: number; inventoryValue: number; low: Product[]; series: { d: string; v: number }[]; onVoice: () => void; onInventory: () => void; onAlerts: () => void; onAnalytics: () => void }) {
+function Overview({ products, todaySales, purchasesToday, inventoryValue, low, series, onVoice, onInventory, onAlerts, onAnalytics }) {
   const chart = series.map(s => ({ d: new Date(s.d).toLocaleDateString('en-IN', { weekday: 'short' }), v: s.v }))
   const weekTotal = series.reduce((a, x) => a + x.v, 0)
   return <div className="page overview">
@@ -275,7 +265,7 @@ function Overview({ products, todaySales, purchasesToday, inventoryValue, low, s
   </div>
 }
 
-const stageText: Record<Stage, { title: string; sub: string }> = {
+const stageText = {
   idle: { title: 'Tap to speak', sub: 'Try “I sold 3 Maggi packs”' },
   requesting: { title: 'Requesting microphone…', sub: 'Allow microphone access to speak.' },
   recording: { title: 'Listening… tap to finish', sub: 'I’m recording securely on this device.' },
@@ -287,7 +277,7 @@ const stageText: Record<Stage, { title: string; sub: string }> = {
   error: { title: 'Something went wrong', sub: 'You can retry or rephrase your request.' },
 }
 
-function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onConfirm, onCancel, onEdit, onRetry, canRetry }: { chats: Chat[]; stage: Stage; input: string; setInput: (x: string) => void; submit: (x: string) => void; mic: () => void; say: (x: string) => void; pending: Pending | null; onConfirm: () => void; onCancel: () => void; onEdit: () => void; onRetry: () => void; canRetry: boolean }) {
+function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onConfirm, onCancel, onEdit, onRetry, canRetry }) {
   const latest = chats[chats.length - 1]
   const multiplier = stage === 'recording' ? 42 : 12
   const busy = stage === 'requesting' || stage === 'transcribing' || stage === 'understanding' || stage === 'executing'
@@ -312,7 +302,7 @@ function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onCon
   </div>
 }
 
-function Inventory({ products, total, search, setSearch, filter, setFilter, onAdd, onEdit, onDelete, onVoice }: { products: Product[]; total: number; search: string; setSearch: (x: string) => void; filter: 'all' | 'low'; setFilter: (x: 'all' | 'low') => void; onAdd: () => void; onEdit: (p: Product) => void; onDelete: (p: Product) => void; onVoice: () => void }) {
+function Inventory({ products, total, search, setSearch, filter, setFilter, onAdd, onEdit, onDelete, onVoice }) {
   return <div className="page standard">
     <div className="page-intro"><div><span className="pill"><Box size={14} /> LIVE INVENTORY</span><h2>Know what’s on your shelves</h2><p>{total} products tracked in real time.</p></div><button className="primary" onClick={onVoice}><Mic size={17} /> Update by voice</button></div>
     <div className="toolbar">
@@ -331,7 +321,7 @@ function Inventory({ products, total, search, setSearch, filter, setFilter, onAd
   </div>
 }
 
-function Transactions({ txs, onVoice }: { txs: Tx[]; onVoice: () => void }) {
+function Transactions({ txs, onVoice }) {
   return <div className="page standard">
     <div className="page-intro"><div><span className="pill"><ReceiptText size={14} /> AUDIT TRAIL</span><h2>Every change, clearly recorded</h2><p>Sales, purchases, and corrections stay traceable.</p></div><button className="primary" onClick={onVoice}><Mic size={17} /> Record transaction</button></div>
     <div className="summary-row">
@@ -345,7 +335,7 @@ function Transactions({ txs, onVoice }: { txs: Tx[]; onVoice: () => void }) {
   </div>
 }
 
-function Analytics({ series, total, movers, onVoice }: { series: { d: string; v: number }[]; total: number; movers: Mover[]; onVoice: () => void }) {
+function Analytics({ series, total, movers, onVoice }) {
   const chart = series.map(s => ({ d: new Date(s.d).toLocaleDateString('en-IN', { weekday: 'short' }), v: s.v }))
   return <div className="page standard">
     <div className="page-intro"><div><span className="pill"><TrendingUp size={14} /> BUSINESS INSIGHTS</span><h2>See what’s moving your shop</h2><p>Based only on recorded sales and purchase data.</p></div><button className="primary" onClick={onVoice}><Mic size={17} /> Ask an insight</button></div>
@@ -356,7 +346,7 @@ function Analytics({ series, total, movers, onVoice }: { series: { d: string; v:
   </div>
 }
 
-function Alerts({ low, reminders, onVoice, onCreate, onToggle, onDelete }: { low: Product[]; reminders: api.Reminder[]; onVoice: () => void; onCreate: () => void; onToggle: (r: api.Reminder) => void; onDelete: (r: api.Reminder) => void }) {
+function Alerts({ low, reminders, onVoice, onCreate, onToggle, onDelete }) {
   return <div className="page standard">
     <div className="page-intro"><div><span className="pill"><Bell size={14} /> STAY AHEAD</span><h2>Important shop alerts</h2><p>Low-stock warnings and your reminders, all in one place.</p></div><button className="primary" onClick={onCreate}><Plus size={17} /> Create reminder</button></div>
     <div className="alerts-list">
@@ -367,7 +357,7 @@ function Alerts({ low, reminders, onVoice, onCreate, onToggle, onDelete }: { low
   </div>
 }
 
-function SettingsPage({ shop, onSave, onHelp, onLogout }: { shop: api.Shop | null; onSave: (patch: { name?: string; currency?: string; ownerName?: string }) => void; onHelp: () => void; onLogout: () => void }) {
+function SettingsPage({ shop, onSave, onHelp, onLogout }) {
   const [name, setName] = useState(shop?.name ?? '')
   const [owner, setOwner] = useState(shop?.ownerName ?? '')
   const [currency, setCurrency] = useState(shop?.currency ?? 'INR')
@@ -396,7 +386,7 @@ function SettingsPage({ shop, onSave, onHelp, onLogout }: { shop: api.Shop | nul
   </div>
 }
 
-function ModalShell({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+function ModalShell({ title, children, onClose }) {
   return <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(20,24,40,.45)', display: 'grid', placeItems: 'center', zIndex: 90, padding: 20 }}>
     <form onClick={e => e.stopPropagation()} onSubmit={e => e.preventDefault()} style={{ background: '#fff', borderRadius: 16, padding: 24, width: 380, boxShadow: '0 20px 60px rgba(0,0,0,.25)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}><h3 style={{ margin: 0 }}>{title}</h3><button type="button" className="icon" onClick={onClose}><X size={18} /></button></div>
@@ -405,7 +395,7 @@ function ModalShell({ title, children, onClose }: { title: string; children: Rea
   </div>
 }
 
-function ProductForm({ product, onClose, onSave }: { product?: Product; onClose: () => void; onSave: (input: api.ProductInput, id?: string) => void }) {
+function ProductForm({ product, onClose, onSave }) {
   const [name, setName] = useState(product?.name ?? '')
   const [brand, setBrand] = useState(product?.brand ?? '')
   const [variant, setVariant] = useState(product?.variant ?? '')
@@ -414,8 +404,8 @@ function ProductForm({ product, onClose, onSave }: { product?: Product; onClose:
   const [price, setPrice] = useState(String(product?.price ?? 0))
   const [cost, setCost] = useState(String(product?.cost ?? 0))
   const [threshold, setThreshold] = useState(String(product?.threshold ?? 0))
-  const field: React.CSSProperties = { display: 'block', fontSize: 13, color: '#445', marginBottom: 10 }
-  const input: React.CSSProperties = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '9px 11px', borderRadius: 9, border: '1px solid #dde2ee', fontSize: 14 }
+  const field = { display: 'block', fontSize: 13, color: '#445', marginBottom: 10 }
+  const input = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '9px 11px', borderRadius: 9, border: '1px solid #dde2ee', fontSize: 14 }
   return <ModalShell title={product ? 'Edit product' : 'Add product'} onClose={onClose}>
     <label style={field}>Name<input style={input} value={name} onChange={e => setName(e.target.value)} /></label>
     <label style={field}>Brand<input style={input} value={brand} onChange={e => setBrand(e.target.value)} /></label>
@@ -429,21 +419,21 @@ function ProductForm({ product, onClose, onSave }: { product?: Product; onClose:
   </ModalShell>
 }
 
-function ReminderForm({ onClose, onSave }: { onClose: () => void; onSave: (text: string, dueAt: string, frequency: 'ONCE' | 'DAILY' | 'WEEKLY') => void }) {
+function ReminderForm({ onClose, onSave }) {
   const [text, setText] = useState('')
   const [due, setDue] = useState(() => { const d = new Date(Date.now() + 3600000); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) })
-  const [freq, setFreq] = useState<'ONCE' | 'DAILY' | 'WEEKLY'>('ONCE')
-  const field: React.CSSProperties = { display: 'block', fontSize: 13, color: '#445', marginBottom: 10 }
-  const input: React.CSSProperties = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '9px 11px', borderRadius: 9, border: '1px solid #dde2ee', fontSize: 14 }
+  const [freq, setFreq] = useState('ONCE')
+  const field = { display: 'block', fontSize: 13, color: '#445', marginBottom: 10 }
+  const input = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '9px 11px', borderRadius: 9, border: '1px solid #dde2ee', fontSize: 14 }
   return <ModalShell title="Create reminder" onClose={onClose}>
     <label style={field}>What to remember<input style={input} value={text} onChange={e => setText(e.target.value)} placeholder="Check supplier prices" /></label>
     <label style={field}>Due date & time<input style={input} type="datetime-local" value={due} onChange={e => setDue(e.target.value)} /></label>
-    <label style={field}>Repeat<select style={input} value={freq} onChange={e => setFreq(e.target.value as any)}><option value="ONCE">Once</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option></select></label>
+    <label style={field}>Repeat<select style={input} value={freq} onChange={e => setFreq(e.target.value)}><option value="ONCE">Once</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option></select></label>
     <button type="button" className="primary" style={{ width: '100%', marginTop: 8 }} onClick={() => { if (text.trim()) onSave(text.trim(), new Date(due).toISOString(), freq) }}>Create reminder</button>
   </ModalShell>
 }
 
-function HelpDialog({ onClose }: { onClose: () => void }) {
+function HelpDialog({ onClose }) {
   return <ModalShell title="How DukaanMitra works" onClose={onClose}>
     <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7, fontSize: 14, color: '#334' }}>
       <li>Speak or type commands like “Sell 2 kg rice” or “Add 50 packets of Parle-G”.</li>

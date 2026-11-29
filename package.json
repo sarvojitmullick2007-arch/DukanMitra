@@ -5,23 +5,22 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "dev:frontend": "node node_modules/vite/bin/vite.js --config frontend/vite.config.ts",
-    "dev:backend": "npm.cmd run build:api && node server-dist/server.js",
+    "dev:frontend": "node node_modules/vite/bin/vite.js --config frontend/vite.config.js",
+    "dev:backend": "node backend/src/server.js",
     "build": "npm.cmd run build:frontend && npm.cmd run build:backend",
-    "build:frontend": "node node_modules/typescript/bin/tsc -b frontend/tsconfig.json && node node_modules/vite/bin/vite.js build --config frontend/vite.config.ts",
-    "build:backend": "node node_modules/typescript/bin/tsc -p backend/tsconfig.build.json",
+    "build:frontend": "node node_modules/vite/bin/vite.js build --config frontend/vite.config.js",
+    "build:backend": "node --check backend/src/server.js",
     "build:api": "npm.cmd run build:backend",
-    "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p backend/tsconfig.json && node node_modules/typescript/bin/tsc --noEmit -p frontend/tsconfig.json",
-    "preview": "node node_modules/vite/bin/vite.js preview --config frontend/vite.config.ts",
+    "preview": "node node_modules/vite/bin/vite.js preview --config frontend/vite.config.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "db:seed": "tsx database/prisma/seed.ts",
+    "db:seed": "node database/prisma/seed.js",
     "db:check": "node database/scripts/check-neon.mjs",
-    "test": "node --import tsx --test tests/units.test.ts tests/schema.test.ts tests/business.integration.test.ts"
+    "test": "node --test tests/units.test.js tests/schema.test.js tests/business.integration.test.js"
   },
   "prisma": {
     "schema": "database/prisma/schema.prisma",
-    "seed": "tsx database/prisma/seed.ts"
+    "seed": "node database/prisma/seed.js"
   },
   "dependencies": {
     "@neon/config": "^1.14.8",
@@ -46,16 +45,6 @@
     "zod": "latest"
   },
   "devDependencies": {
-    "@types/bcryptjs": "latest",
-    "@types/cors": "latest",
-    "@types/express": "latest",
-    "@types/jsonwebtoken": "latest",
-    "@types/multer": "latest",
-    "@types/node": "latest",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "tailwindcss": "3.4.17",
-    "tsx": "latest",
-    "typescript": "latest"
+    "tailwindcss": "3.4.17"
   }
 }

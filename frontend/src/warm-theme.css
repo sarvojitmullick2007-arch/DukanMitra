@@ -1,6 +1,17 @@
 /* DukaanMitra's warm market palette: turmeric, mango and tangerine on paper white. */
 :root{--saffron:#ef7d14;--mango:#ffb21a;--marigold:#ffcb4d;--paper:#fffcf6;--ink:#302417}
-body{background:var(--paper);color:var(--ink)}
+body{
+  background-color:#3b2a1f;
+  background-image:
+    radial-gradient(circle at 18% 28%, rgba(255,255,255,.05) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 72% 64%, rgba(0,0,0,.22) 0 1px, transparent 1.5px),
+    repeating-linear-gradient(45deg, rgba(255,255,255,.022) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(-45deg, rgba(0,0,0,.05) 0 2px, transparent 2px 6px),
+    linear-gradient(135deg,#4a3426 0%,#3b2a1f 55%,#2b1d15 100%);
+  background-size:7px 7px,11px 11px,6px 6px,9px 9px,100% 100%;
+  background-attachment:fixed;
+  color:#f3e7d8;
+}
 .brand span span,.hero h2 span{color:var(--saffron)}
 .brandmark{background:linear-gradient(135deg,var(--mango),var(--saffron));box-shadow:0 5px 12px #f5c06f}
 .shop{background:#fffaf0;border-color:#ffefd1}.sidebar nav button.active{background:#fff1d8;color:#bd5f0c}.demo-note{background:#fff8ea}.demo-note span{color:#bf670f}.profile-dot{background:#ffe3a8;color:#8b4c0b}
@@ -10,3 +21,14 @@ body{background:var(--paper);color:var(--ink)}
 .voice-stage{background:radial-gradient(circle at 50% 45%,#fff1d2 0,#fff9ef 48%,#fffdf9 78%);border-color:#ffebc9}.ambient{border-color:#ffd98d}.mic-button{background:linear-gradient(145deg,#ffad1b,#e76c11);box-shadow:0 11px 30px #efbd71}.voice-stage.listening .mic-button{background:linear-gradient(145deg,#f38a20,#dd5b15)}.wave i{background:#f5a022}.conversation-title button{background:#fff5e4;color:#bd650d}.message.ai .bubble svg{color:#df7912}.message.user .bubble{background:linear-gradient(135deg,#f28a15,#e87210)}.message small{color:#c46a0e}.command-input{border-color:#f6d8a5}.command-input button{background:#ed7a12}.status-dot{background:#ee9716}
 @keyframes pulse{50%{box-shadow:0 0 0 16px #ff941b2e,0 11px 30px #efad5a}}
 .sales-card .recharts-area-curve{stroke:var(--saffron)}.sales-card .recharts-area-area{fill:#f7b44d}.revenue .recharts-bar-rectangle path{fill:var(--saffron)}
+
+/* Readable text on the textured brown page background */
+.sidebar,header,.card,.table-card,.metric,.hero,.voice-stage,.setting-card{color:var(--ink)}
+.page-intro p,.voice-top p{color:#e9d8c3}
+
+/* Replace white panels with peach / pale yellow */
+.sidebar,header{background:#ffe9d8;border-color:#f6d6bb}
+.card,.table-card,.metric,.setting-card,.conversation,.alert-item{background:#fff8e3;border-color:#f2e5c2}
+.shop{background:#fff4e0;border-color:#f7e5c6}
+.demo-note{background:#fff5e2}
+.filter,.toolbar button{background:#fffdf4;border-color:#efe3c6}

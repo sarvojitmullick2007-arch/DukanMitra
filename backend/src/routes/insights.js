@@ -7,11 +7,11 @@ export const insightsRouter = Router()
 insightsRouter.use(requireAuth)
 
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }
-const daysAgo = (n: number) => { const d = startOfToday(); d.setDate(d.getDate() - n); return d }
+const daysAgo = (n) => { const d = startOfToday(); d.setDate(d.getDate() - n); return d }
 
 insightsRouter.get('/summary', async (req, res, next) => {
   try {
-    const shopId = req.auth!.shopId
+    const shopId = req.auth.shopId
     const today = startOfToday()
     const [sales, purchases, products, low] = await Promise.all([
       prisma.transaction.aggregate({ where: { shopId, type: TransactionType.SALE, createdAt: { gte: today } }, _sum: { amount: true } }),
@@ -32,14 +32,14 @@ insightsRouter.get('/summary', async (req, res, next) => {
 
 insightsRouter.get('/sales', async (req, res, next) => {
   try {
-    const shopId = req.auth!.shopId
+    const shopId = req.auth.shopId
     const period = req.query.period === 'week' ? 'week' : req.query.period === 'month' ? 'month' : 'today'
     const since = period === 'week' ? daysAgo(6) : period === 'month' ? daysAgo(29) : startOfToday()
     const sales = await prisma.transaction.findMany({
       where: { shopId, type: TransactionType.SALE, createdAt: { gte: since } },
       select: { amount: true, createdAt: true },
     })
-    const buckets = new Map<string, number>()
+    const buckets = new Map()
     for (const s of sales) {
       const key = s.createdAt.toISOString().slice(0, 10)
       buckets.set(key, (buckets.get(key) ?? 0) + (s.amount?.toNumber() ?? 0))
@@ -52,13 +52,13 @@ insightsRouter.get('/sales', async (req, res, next) => {
 
 insightsRouter.get('/top-movers', async (req, res, next) => {
   try {
-    const shopId = req.auth!.shopId
+    const shopId = req.auth.shopId
     const since = daysAgo(6)
     const items = await prisma.saleItem.findMany({
       where: { sale: { transaction: { shopId, type: TransactionType.SALE, createdAt: { gte: since } } } },
       include: { product: true },
     })
-    const tally = new Map<string, { name: string; brand: string | null; variant: string | null; qty: number }>()
+    const tally = new Map()
     for (const it of items) {
       const key = it.productId
       const entry = tally.get(key) ?? { name: it.product.name, brand: it.product.brand, variant: it.product.variant, qty: 0 }
@@ -76,7 +76,7 @@ insightsRouter.get('/top-movers', async (req, res, next) => {
 
 insightsRouter.get('/transactions', async (req, res, next) => {
   try {
-    const shopId = req.auth!.shopId
+    const shopId = req.auth.shopId
     const transactions = await prisma.transaction.findMany({
       where: { shopId },
       orderBy: { createdAt: 'desc' },

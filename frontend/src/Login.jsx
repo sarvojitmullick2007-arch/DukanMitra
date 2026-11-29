@@ -2,14 +2,12 @@ import { useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { login, register } from './services/api'
 
-type Props = { onAuthed: (token: string) => void }
-
-const TEST_EMAIL = import.meta.env.VITE_TEST_EMAIL as string | undefined
-const TEST_PASSWORD = import.meta.env.VITE_TEST_PASSWORD as string | undefined
+const TEST_EMAIL = import.meta.env.VITE_TEST_EMAIL
+const TEST_PASSWORD = import.meta.env.VITE_TEST_PASSWORD
 const canAutofill = Boolean(import.meta.env.DEV && TEST_EMAIL && TEST_PASSWORD)
 
-export default function Login({ onAuthed }: Props) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+export default function Login({ onAuthed }) {
+  const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -17,7 +15,7 @@ export default function Login({ onAuthed }: Props) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e) => {
     e.preventDefault(); setError(''); setBusy(true)
     try {
       const result = mode === 'login'
@@ -30,8 +28,8 @@ export default function Login({ onAuthed }: Props) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'linear-gradient(135deg,#f5f7ff,#eef2ff)', padding: 20 }}>
-      <form onSubmit={submit} style={{ width: 360, background: '#fff', borderRadius: 18, padding: 28, boxShadow: '0 20px 60px rgba(80,100,180,.15)' }}>
+    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 20, backgroundColor: '#3b2a1f', backgroundImage: 'radial-gradient(circle at 18% 28%, rgba(255,255,255,.05) 0 1px, transparent 1.5px), radial-gradient(circle at 72% 64%, rgba(0,0,0,.22) 0 1px, transparent 1.5px), repeating-linear-gradient(45deg, rgba(255,255,255,.022) 0 2px, transparent 2px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,.05) 0 2px, transparent 2px 6px), linear-gradient(135deg,#4a3426 0%,#3b2a1f 55%,#2b1d15 100%)', backgroundSize: '7px 7px,11px 11px,6px 6px,9px 9px,100% 100%', backgroundAttachment: 'fixed' }}>
+      <form onSubmit={submit} style={{ width: 360, background: '#fff8e3', color: '#302417', borderRadius: 18, padding: 28, boxShadow: '0 20px 60px rgba(0,0,0,.35)' }}>
         <div className="brand" style={{ gap: 10, marginBottom: 18 }}>
           <div className="brandmark"><Sparkles size={18} /></div>
           <span>Dukaan<span>Mitra</span></span>
@@ -49,12 +47,12 @@ export default function Login({ onAuthed }: Props) {
         <button type="button" onClick={() => { setMode(m => m === 'login' ? 'register' : 'login'); setError('') }} style={link}>
           {mode === 'login' ? 'New here? Create an account' : 'Have an account? Sign in'}
         </button>
-        {canAutofill && mode === 'login' && <button type="button" onClick={() => { setEmail(TEST_EMAIL!); setPassword(TEST_PASSWORD!); setError('') }} style={{ ...link, marginTop: 4, color: '#889' }}>Autofill Test Credentials</button>}
+        {canAutofill && mode === 'login' && <button type="button" onClick={() => { setEmail(TEST_EMAIL); setPassword(TEST_PASSWORD); setError('') }} style={{ ...link, marginTop: 4, color: '#889' }}>Autofill Test Credentials</button>}
       </form>
     </div>
   )
 }
 
-const field: React.CSSProperties = { display: 'block', fontSize: 13, color: '#445', marginBottom: 12 }
-const input: React.CSSProperties = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '10px 12px', borderRadius: 10, border: '1px solid #dde2ee', fontSize: 14, outline: 'none' }
-const link: React.CSSProperties = { display: 'block', width: '100%', background: 'none', border: 'none', color: '#5873ed', fontSize: 13, marginTop: 12, cursor: 'pointer' }
+const field = { display: 'block', fontSize: 13, color: '#445', marginBottom: 12 }
+const input = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '10px 12px', borderRadius: 10, border: '1px solid #dde2ee', fontSize: 14, outline: 'none' }
+const link = { display: 'block', width: '100%', background: 'none', border: 'none', color: '#5873ed', fontSize: 13, marginTop: 12, cursor: 'pointer' }

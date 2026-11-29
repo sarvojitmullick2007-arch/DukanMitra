@@ -21,7 +21,7 @@ voiceRouter.post('/transcribe', requireAuth, upload.single('audio'), async (req,
   try {
     if (!integrations.openai) return res.status(503).json({ error: 'Voice transcription is unavailable until OPENAI_API_KEY is configured on the server.', code: 'config_missing' })
     if (!req.file || req.file.size < 100) return res.status(400).json({ error: 'The recording was empty or too short.', code: 'empty_audio' })
-    let text: string
+    let text
     try {
       text = await transcribe(req.file.buffer, req.file.originalname ?? 'recording.webm', req.file.mimetype)
     } catch (error) {
@@ -29,7 +29,7 @@ voiceRouter.post('/transcribe', requireAuth, upload.single('audio'), async (req,
       return res.status(mapped.status).json({ error: mapped.message, code: mapped.code })
     }
     if (!text.trim()) return res.status(422).json({ error: 'No speech was detected in the recording. Please try again.', code: 'empty_transcript' })
-    const interaction = await prisma.voiceInteraction.create({ data: { shopId: req.auth!.shopId, transcript: text, status: 'TRANSCRIBED' } })
+    const interaction = await prisma.voiceInteraction.create({ data: { shopId: req.auth.shopId, transcript: text, status: 'TRANSCRIBED' } })
     res.json({ interactionId: interaction.id, transcript: text })
   } catch (error) { next(error) }
 })
@@ -55,7 +55,11 @@ voiceRouter.post('/execute', requireAuth, async (req, res, next) => {
     const confirmed = req.body?.confirmed === true
     const key = req.header('idempotency-key')
     if (!key) return res.status(400).json({ error: 'An idempotency key is required.', code: 'missing_idempotency_key' })
-    const result = await executeCommand(req.auth!.shopId, command, key, confirmed)
+    const result = await executeCommand(req.auth.shopId, command, key, confirmed)
     res.json(result)
-  } catch (error) { next(error) }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Execution failed.'
+    if (/insufficient stock/i.test(message)) return res.status(409).json({ error: message, code: 'insufficient_stock' })
+    next(error)
+  }
 })

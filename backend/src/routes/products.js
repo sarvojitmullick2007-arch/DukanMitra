@@ -3,27 +3,27 @@ import { Prisma, TransactionType } from '@prisma/client'
 import { z } from 'zod'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
+import { unitSchema } from '../validators/common.js'
 
 export const productsRouter = Router()
 productsRouter.use(requireAuth)
 
-const unitEnum = z.enum(['PIECE', 'PACKET', 'BOTTLE', 'BOX', 'GRAM', 'KILOGRAM', 'MILLILITRE', 'LITRE'])
 const createSchema = z.object({
   name: z.string().trim().min(1),
   brand: z.string().trim().optional(),
   variant: z.string().trim().optional(),
-  baseUnit: unitEnum,
+  baseUnit: unitSchema,
   sellingPrice: z.number().nonnegative().optional(),
   purchaseCost: z.number().nonnegative().optional(),
   lowStockThreshold: z.number().nonnegative().default(0),
   quantityBase: z.number().nonnegative().default(0),
 })
-const dec = (n: number) => new Prisma.Decimal(n)
+const dec = (n) => new Prisma.Decimal(n)
 
 productsRouter.get('/', async (req, res, next) => {
   try {
     const products = await prisma.product.findMany({
-      where: { shopId: req.auth!.shopId },
+      where: { shopId: req.auth.shopId },
       include: { inventory: true },
       orderBy: { name: 'asc' },
     })
@@ -38,7 +38,7 @@ productsRouter.post('/', async (req, res, next) => {
     const d = parsed.data
     const product = await prisma.product.create({
       data: {
-        shopId: req.auth!.shopId,
+        shopId: req.auth.shopId,
         name: d.name,
         brand: d.brand || null,
         variant: d.variant || null,
@@ -57,7 +57,7 @@ productsRouter.post('/', async (req, res, next) => {
 productsRouter.patch('/:id', async (req, res, next) => {
   try {
     const id = req.params.id
-    const product = await prisma.product.findFirst({ where: { id, shopId: req.auth!.shopId }, include: { inventory: true } })
+    const product = await prisma.product.findFirst({ where: { id, shopId: req.auth.shopId }, include: { inventory: true } })
     if (!product) return res.status(404).json({ error: 'Product not found.' })
     const patch = z.object({
       name: z.string().trim().min(1).optional(),
@@ -75,7 +75,7 @@ productsRouter.patch('/:id', async (req, res, next) => {
       if (quantityDelta !== 0) {
         await tx.transaction.create({
           data: {
-            shopId: req.auth!.shopId,
+            shopId: req.auth.shopId,
             type: TransactionType.ADJUSTMENT,
             idempotencyKey: `adjust-${id}-${Date.now()}`,
             source: 'manual',
@@ -105,7 +105,7 @@ productsRouter.patch('/:id', async (req, res, next) => {
 productsRouter.delete('/:id', async (req, res, next) => {
   try {
     const id = req.params.id
-    const product = await prisma.product.findFirst({ where: { id, shopId: req.auth!.shopId } })
+    const product = await prisma.product.findFirst({ where: { id, shopId: req.auth.shopId } })
     if (!product) return res.status(404).json({ error: 'Product not found.' })
     await prisma.product.delete({ where: { id } })
     res.json({ status: 'deleted', id })

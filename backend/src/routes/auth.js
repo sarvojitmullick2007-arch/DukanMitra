@@ -1,4 +1,4 @@
-import { Router, type Request, type Response, type NextFunction } from 'express'
+import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { z } from 'zod'
@@ -7,8 +7,8 @@ import { prisma } from '../lib/prisma.js'
 
 export const authRouter = Router()
 
-const hits = new Map<string, { count: number; reset: number }>()
-function rateLimit(req: Request, res: Response, next: NextFunction) {
+const hits = new Map()
+function rateLimit(req, res, next) {
   const key = req.ip ?? 'unknown'
   const now = Date.now()
   const entry = hits.get(key)
@@ -26,7 +26,7 @@ const credentials = z.object({
   shopName: z.string().trim().min(1).optional(),
 })
 
-function sign(userId: string, shopId: string) {
+function sign(userId, shopId) {
   if (!env.JWT_SECRET) throw new Error('Authentication is not configured.')
   return jwt.sign({ userId, shopId }, env.JWT_SECRET, { expiresIn: '7d' })
 }

@@ -7,8 +7,7 @@ const TEST_EMAIL = process.env.TEST_EMAIL ?? 'test@dukaanmitra.in'
 const TEST_PASSWORD = process.env.TEST_PASSWORD ?? 'test1234'
 const SHOP_NAME = process.env.TEST_SHOP_NAME ?? 'Sharma Kirana'
 
-type SeedProduct = { name: string; brand: string; variant: string; category: string; baseUnit: Unit; sellingPrice: number; purchaseCost: number; lowStockThreshold: number; quantityBase: number }
-const products: SeedProduct[] = [
+const products = [
   { name: 'Parle-G', brand: 'Parle', variant: '800g pack', category: 'Biscuits', baseUnit: Unit.PACKET, sellingPrice: 72, purchaseCost: 58, lowStockThreshold: 10, quantityBase: 4 },
   { name: 'Maggi Noodles', brand: 'Nestlé', variant: '70g pack', category: 'Noodles', baseUnit: Unit.PACKET, sellingPrice: 14, purchaseCost: 11, lowStockThreshold: 12, quantityBase: 28 },
   { name: 'Amul Taaza Milk', brand: 'Amul', variant: '500ml', category: 'Dairy', baseUnit: Unit.PACKET, sellingPrice: 29, purchaseCost: 25, lowStockThreshold: 12, quantityBase: 6 },
@@ -21,8 +20,7 @@ const products: SeedProduct[] = [
   { name: 'Haldiram Bhujia', brand: 'Haldiram', variant: '200g', category: 'Snacks', baseUnit: Unit.PACKET, sellingPrice: 55, purchaseCost: 45, lowStockThreshold: 10, quantityBase: 7 },
 ]
 
-type SeedTx = { key: string; type: TransactionType; daysAgo: number; hour: number; items: { product: string; quantityBase: number; unitPrice: number }[] }
-const transactions: SeedTx[] = [
+const transactions = [
   { key: 'seed-sale-1', type: TransactionType.SALE, daysAgo: 0, hour: 10, items: [{ product: 'Maggi Noodles', quantityBase: 5, unitPrice: 14 }, { product: 'Parle-G', quantityBase: 2, unitPrice: 72 }] },
   { key: 'seed-purchase-1', type: TransactionType.PURCHASE, daysAgo: 0, hour: 9, items: [{ product: 'Sugar', quantityBase: 10, unitPrice: 42 }] },
   { key: 'seed-sale-2', type: TransactionType.SALE, daysAgo: 1, hour: 19, items: [{ product: 'Fortune Sunflower Oil', quantityBase: 2, unitPrice: 155 }] },
@@ -31,7 +29,7 @@ const transactions: SeedTx[] = [
   { key: 'seed-sale-4', type: TransactionType.SALE, daysAgo: 3, hour: 13, items: [{ product: 'Tata Salt', quantityBase: 4, unitPrice: 30 }, { product: 'Haldiram Bhujia', quantityBase: 3, unitPrice: 55 }] },
 ]
 
-function at(daysAgo: number, hour: number) { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 0, 0, 0); return d }
+function at(daysAgo, hour) { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, 0, 0, 0); return d }
 
 async function main() {
   const passwordHash = await bcrypt.hash(TEST_PASSWORD, 10)
@@ -40,7 +38,7 @@ async function main() {
   let shop = await prisma.shop.findFirst({ where: { ownerId: user.id } })
   if (!shop) shop = await prisma.shop.create({ data: { name: SHOP_NAME, currency: 'INR', address: '12 Market Road, Sector 14, Gurugram', preferredLanguage: 'Hinglish', ownerId: user.id } })
 
-  const byName = new Map<string, string>()
+  const byName = new Map()
   for (const p of products) {
     const existing = await prisma.product.findFirst({ where: { shopId: shop.id, name: p.name } })
     if (existing) { byName.set(p.name, existing.id); continue }
@@ -63,15 +61,15 @@ async function main() {
       data: {
         shopId: shop.id, type: t.type, idempotencyKey: t.key, amount, source: 'seed', createdAt: at(t.daysAgo, t.hour),
         ...(isSale
-          ? { sale: { create: { items: { create: t.items.map(i => ({ productId: byName.get(i.product)!, quantityBase: i.quantityBase, unitPrice: i.unitPrice, lineTotal: i.quantityBase * i.unitPrice })) } } } }
-          : { purchase: { create: { items: { create: t.items.map(i => ({ productId: byName.get(i.product)!, quantityBase: i.quantityBase, unitCost: i.unitPrice, lineTotal: i.quantityBase * i.unitPrice })) } } } }),
+          ? { sale: { create: { items: { create: t.items.map(i => ({ productId: byName.get(i.product), quantityBase: i.quantityBase, unitPrice: i.unitPrice, lineTotal: i.quantityBase * i.unitPrice })) } } } }
+          : { purchase: { create: { items: { create: t.items.map(i => ({ productId: byName.get(i.product), quantityBase: i.quantityBase, unitCost: i.unitPrice, lineTotal: i.quantityBase * i.unitPrice })) } } } }),
       },
     })
   }
 
   const reminders = [
-    { text: 'Reorder Parle-G and Amul milk', dueAt: at(-1, 10), frequency: 'ONCE' as const },
-    { text: 'Check wholesale rice prices', dueAt: at(-2, 9), frequency: 'WEEKLY' as const },
+    { text: 'Reorder Parle-G and Amul milk', dueAt: at(-1, 10), frequency: 'ONCE' },
+    { text: 'Check wholesale rice prices', dueAt: at(-2, 9), frequency: 'WEEKLY' },
   ]
   for (const r of reminders) {
     const existing = await prisma.reminder.findFirst({ where: { shopId: shop.id, text: r.text } })

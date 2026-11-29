@@ -1,7 +1,11 @@
 import 'dotenv/config'
+console.log('ENV CHECK:', {
+  cwd: process.cwd(),
+  openaiKeyFound: Boolean(process.env.OPENAI_API_KEY),
+})
 import { z } from 'zod'
 
-const blankToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v)
+const blankToUndefined = (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v)
 const schema = z.object({
   DATABASE_URL: z.preprocess(blankToUndefined, z.string().optional()),
   OPENAI_API_KEY: z.preprocess(blankToUndefined, z.string().min(1).optional()),

@@ -1,15 +1,14 @@
 import { Prisma, TransactionType } from '@prisma/client'
 import { prisma } from '../lib/prisma.js'
-import type { StructuredCommand } from '../types.js'
 import { matchProduct } from './product-matcher.js'
 import { toBase } from './units.js'
 
-const decimal = (n: number) => new Prisma.Decimal(n)
+const decimal = (n) => new Prisma.Decimal(n)
 
 const QUERY_INTENTS = ['inventory_query', 'low_stock_query', 'sales_query', 'purchases_query', 'top_product_query', 'slow_movers_query']
 const ACTION_INTENTS = ['record_sale', 'record_purchase', 'add_inventory', 'remove_inventory']
 
-function periodStart(period?: string) {
+function periodStart(period) {
   const now = new Date()
   if (period === 'week') { const d = new Date(now); d.setDate(d.getDate() - 7); d.setHours(0, 0, 0, 0); return d }
   if (period === 'month') { const d = new Date(now); d.setMonth(d.getMonth() - 1); d.setHours(0, 0, 0, 0); return d }
@@ -17,7 +16,7 @@ function periodStart(period?: string) {
   now.setHours(0, 0, 0, 0); return now
 }
 
-export async function executeCommand(shopId: string, command: StructuredCommand, idempotencyKey: string, confirmed = false) {
+export async function executeCommand(shopId, command, idempotencyKey, confirmed = false) {
   if (QUERY_INTENTS.includes(command.intent)) return answerQuery(shopId, command)
   if (command.intent === 'create_reminder') return createReminder(shopId, command)
   if (command.intent === 'undo_transaction') return undoLast(shopId, idempotencyKey)
@@ -50,7 +49,7 @@ export async function executeCommand(shopId: string, command: StructuredCommand,
     const amount = price?.mul(qty) ?? null
 
     const transaction = await tx.transaction.create({ data: { shopId, type: isSale ? TransactionType.SALE : TransactionType.PURCHASE, idempotencyKey, amount, source: 'voice' } })
-    if (isSale) await tx.sale.create({ data: { transactionId: transaction.id, items: { create: { productId: product.id, quantityBase: decimal(qty), unitPrice: price!, lineTotal: amount! } } } })
+    if (isSale) await tx.sale.create({ data: { transactionId: transaction.id, items: { create: { productId: product.id, quantityBase: decimal(qty), unitPrice: price, lineTotal: amount } } } })
     else await tx.purchase.create({ data: { transactionId: transaction.id, items: { create: { productId: product.id, quantityBase: decimal(qty), unitCost: price, lineTotal: amount } } } })
 
     const remaining = inventory.quantityBase.toNumber() + (isSale ? -qty : qty)
@@ -59,14 +58,14 @@ export async function executeCommand(shopId: string, command: StructuredCommand,
   })
 }
 
-async function createReminder(shopId: string, command: StructuredCommand) {
+async function createReminder(shopId, command) {
   const text = command.product ? `Follow up on ${command.product}` : 'Shop reminder'
   const dueAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
   const reminder = await prisma.reminder.create({ data: { shopId, text, dueAt } })
   return { status: 'answered', data: { id: reminder.id, text }, message: `Reminder set: ${text}.` }
 }
 
-async function undoLast(shopId: string, idempotencyKey: string) {
+async function undoLast(shopId, idempotencyKey) {
   const last = await prisma.transaction.findFirst({
     where: { shopId, type: { not: TransactionType.REVERSAL } },
     orderBy: { createdAt: 'desc' },
@@ -93,7 +92,7 @@ async function undoLast(shopId: string, idempotencyKey: string) {
   })
 }
 
-async function answerQuery(shopId: string, command: StructuredCommand) {
+async function answerQuery(shopId, command) {
   if (command.intent === 'low_stock_query') {
     const items = await prisma.product.findMany({ where: { shopId }, include: { inventory: true } })
     const low = items.filter(p => p.inventory && p.inventory.quantityBase.lessThanOrEqualTo(p.lowStockThreshold))
@@ -110,7 +109,7 @@ async function answerQuery(shopId: string, command: StructuredCommand) {
   if (command.intent === 'top_product_query') {
     const since = periodStart(command.period)
     const items = await prisma.saleItem.findMany({ where: { sale: { transaction: { shopId, type: TransactionType.SALE, createdAt: { gte: since } } } }, include: { product: true } })
-    const tally = new Map<string, { name: string; qty: number }>()
+    const tally = new Map()
     for (const it of items) { const e = tally.get(it.productId) ?? { name: it.product.name, qty: 0 }; e.qty += it.quantityBase.toNumber(); tally.set(it.productId, e) }
     const top = [...tally.values()].sort((a, b) => b.qty - a.qty)[0]
     return { status: 'answered', data: top ?? null, message: top ? `${top.name} is the top-selling product with ${Number(top.qty.toFixed(2))} sold.` : 'No sales recorded in this period yet.' }

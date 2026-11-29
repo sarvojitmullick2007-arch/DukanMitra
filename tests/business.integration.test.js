@@ -15,20 +15,20 @@ test('business: sale decrements stock, oversell rejected, idempotent, undo rever
     data: { shopId: shop.id, name: 'Test Rice', baseUnit: 'KILOGRAM', sellingPrice: 50, purchaseCost: 40, lowStockThreshold: 2, inventory: { create: { quantityBase: 10 } } },
   })
   const { executeCommand } = await import('../backend/src/services/business.js')
-  const cmd = { intent: 'record_sale' as const, product: 'Test Rice', quantity: 3, unit: 'KILOGRAM' as const, requiresConfirmation: false, confidence: 1, missing: [] }
+  const cmd = { intent: 'record_sale', product: 'Test Rice', quantity: 3, unit: 'KILOGRAM', requiresConfirmation: false, confidence: 1, missing: [] }
 
   const sale = await executeCommand(shop.id, cmd, `it-${run}-1`)
-  assert.equal((sale as { status: string }).status, 'executed')
+  assert.equal(sale.status, 'executed')
   const inv = await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })
   assert.equal(inv.quantityBase.toNumber(), 7)
 
   const dup = await executeCommand(shop.id, cmd, `it-${run}-1`)
-  assert.equal((dup as { status: string }).status, 'already_processed')
+  assert.equal(dup.status, 'already_processed')
 
   await assert.rejects(() => executeCommand(shop.id, { ...cmd, quantity: 999 }, `it-${run}-2`))
 
   const undo = await executeCommand(shop.id, { intent: 'undo_transaction', requiresConfirmation: false, confidence: 1, missing: [] }, `it-${run}-undo`)
-  assert.equal((undo as { status: string }).status, 'executed')
+  assert.equal(undo.status, 'executed')
   const inv2 = await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })
   assert.equal(inv2.quantityBase.toNumber(), 10)
 
