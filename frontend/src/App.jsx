@@ -54,7 +54,6 @@ export default function App() {
   const [modal, setModal] = useState(null)
   const [toast, setToast] = useState('')
   const [aiStatus, setAiStatus] = useState(null)
-  const [aiError, setAiError] = useState(null)
   const recorder = useRef(null)
   const chunks = useRef([])
   const lastError = useRef(null)
@@ -76,7 +75,7 @@ export default function App() {
   useEffect(() => { if (token) void loadAll() }, [token])
   useEffect(() => {
     let alive = true
-    getVoiceStatus().then((s) => { if (alive) { setAiStatus(s); setAiError(null) } }).catch((e) => { if (alive) { setAiStatus(null); setAiError(e instanceof Error ? e : new Error('Voice status is unavailable.')) } })
+    getVoiceStatus().then((s) => { if (alive) setAiStatus(s) }).catch(() => { if (alive) setAiStatus(null) })
     return () => { alive = false }
   }, [token, page])
   useEffect(() => {
@@ -141,7 +140,7 @@ export default function App() {
   const mic = async () => {
     if (stage === 'recording') { recorder.current?.stop(); return }
     if (stage === 'requesting' || stage === 'transcribing' || stage === 'understanding' || stage === 'executing') return
-    if (aiStatus && !aiStatus.available) { respond('AI service is not configured. Add GEMINI_API_KEY on the server, or type your request below.', 'VOICE UNAVAILABLE'); return }
+    if (aiStatus && !aiStatus.available) { respond(aiStatus.provider === 'local' ? 'The local speech service is not running. Start the whisper service or type your request below.' : 'AI service is not configured. Add your API key or start the local speech service, or type your request below.', 'VOICE UNAVAILABLE'); return }
     if (!window.isSecureContext) { respond('Microphone access requires HTTPS or localhost.', 'VOICE UNAVAILABLE'); return }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { respond('Voice recording is not supported in this browser. You can type a request below.', 'VOICE UNAVAILABLE'); return }
     setStage('requesting')
@@ -170,11 +169,12 @@ export default function App() {
       submitting.current = true
       setStage('transcribing')
       try {
-        const { transcript, original, language, command } = await uploadRecording(blob, token)
+        const { transcript, original, language } = await uploadRecording(blob, token)
         const spoken = original || transcript
         setChats(c => [...c, { role: 'user', text: spoken }])
         if (language && language !== 'en' && transcript && transcript !== spoken) setChats(c => [...c, { role: 'ai', text: `Translated from ${language}: ${transcript}`, tag: 'TRANSLATED' }])
         setStage('understanding')
+        const { command } = await interpret(transcript)
         await execCommand(command, crypto.randomUUID(), false, spoken)
       } catch (e) {
         const code = e?.code
@@ -213,7 +213,7 @@ export default function App() {
 
   const content =
     page === 'Overview' ? <Overview products={products} todaySales={todaySales} purchasesToday={summary?.todayPurchases ?? 0} inventoryValue={inventoryValue} low={low} series={salesSeries} onVoice={() => setPage('Voice Assistant')} onInventory={() => setPage('Inventory')} onAlerts={() => setPage('Alerts')} onAnalytics={() => setPage('Analytics')} /> :
-      page === 'Voice Assistant' ? <Voice chats={chats} stage={stage} input={input} setInput={setInput} submit={handleCommand} mic={mic} say={say} pending={pending} onConfirm={confirmPending} onCancel={cancelPending} onEdit={editPending} onRetry={retry} canRetry={!!lastFailed && stage === 'error'} aiReady={aiStatus?.available === true} aiLoaded={!!aiStatus} aiProvider={aiStatus?.provider} aiLocal={aiStatus?.local} aiError={aiError} /> :
+      page === 'Voice Assistant' ? <Voice chats={chats} stage={stage} input={input} setInput={setInput} submit={handleCommand} mic={mic} say={say} pending={pending} onConfirm={confirmPending} onCancel={cancelPending} onEdit={editPending} onRetry={retry} canRetry={!!lastFailed && stage === 'error'} aiReady={aiStatus?.available === true} aiLoaded={!!aiStatus} aiProvider={aiStatus?.provider} aiLocal={aiStatus?.local} /> :
         page === 'Inventory' ? <Inventory products={filtered} total={products.length} search={invSearch} setSearch={setInvSearch} filter={stockFilter} setFilter={setStockFilter} onAdd={() => setModal({ type: 'product' })} onEdit={p => setModal({ type: 'product', product: p })} onDelete={removeProduct} onVoice={() => setPage('Voice Assistant')} /> :
           page === 'Transactions' ? <Transactions txs={txs} onVoice={() => setPage('Voice Assistant')} /> :
             page === 'Analytics' ? <Analytics series={salesSeries} total={salesSeries.reduce((a, x) => a + x.v, 0)} movers={movers} onVoice={() => setPage('Voice Assistant')} /> :
@@ -248,7 +248,6 @@ export default function App() {
     </div>
   )
 }
-
 function Metric({ label, value, delta, icon, shade }) {
   return <article className={'metric ' + shade}><div className="metric-icon">{icon}</div><p>{label}</p><h3>{value}</h3><small>{delta}</small></article>
 }
@@ -291,18 +290,20 @@ const stageText = {
   error: { title: 'Something went wrong', sub: 'You can retry or rephrase your request.' },
 }
 
-function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onConfirm, onCancel, onEdit, onRetry, canRetry, aiReady, aiLoaded, aiProvider, aiLocal, aiError }) {
+function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onConfirm, onCancel, onEdit, onRetry, canRetry, aiReady, aiLoaded, aiProvider, aiLocal }) {
   const latest = chats[chats.length - 1]
   const inputRef = useRef(null)
   const openTyping = () => inputRef.current?.focus()
   const multiplier = stage === 'recording' ? 42 : 12
   const busy = stage === 'requesting' || stage === 'transcribing' || stage === 'understanding' || stage === 'executing'
   const t = stageText[stage]
-  const providerLabel = 'Gemini'
-  const unavailableText = 'AI service is not configured. Add GEMINI_API_KEY on the server, or type your request below.'
+  const providerLabel = aiProvider === 'local' ? `Local Whisper (${aiLocal?.model ?? 'small'})` : 'OpenAI Whisper'
+  const unavailableText = aiProvider === 'local'
+    ? 'Local speech service is unavailable. Start the whisper service, or type your request below.'
+    : 'AI service is not configured. Add your API key or start the local speech service, or type your request below.'
   return <div className="page voice-page">
     <section className="voice-top"><div><span className="pill"><span className="status-dot"></span> ASSISTANT ONLINE</span><h2>Talk to your shop</h2><p>Speak naturally in English or Hinglish. I’ll handle the details.</p></div><div className="voice-cap"><Volume2 size={18} /><span>{aiLoaded ? providerLabel : 'Voice ready'}</span></div></section>
-    {(aiError || (aiLoaded && !aiReady)) && <div role="status" style={{ margin: '0 0 12px', padding: '12px 14px', borderRadius: 10, background: '#fff4e5', border: '1px solid #ffcf99', color: '#8a4b00', fontSize: 14 }}>{aiError?.message ?? unavailableText}</div>}
+    {aiLoaded && !aiReady && <div role="status" style={{ margin: '0 0 12px', padding: '12px 14px', borderRadius: 10, background: '#fff4e5', border: '1px solid #ffcf99', color: '#8a4b00', fontSize: 14 }}>{unavailableText}</div>}
     <section className={'voice-stage ' + stage}>
       <div className="ambient a1" /><div className="ambient a2" />
       <div className="wave">{Array.from({ length: 31 }, (_, i) => <i key={i} style={{ height: `${14 + Math.abs(Math.sin(i * 1.75)) * multiplier}px` }} />)}</div>
@@ -465,7 +466,7 @@ function HelpDialog({ onClose }) {
       <li>The assistant transcribes, understands, and updates inventory securely.</li>
       <li>Manage products, view transactions, analytics, and low-stock alerts.</li>
       <li>Create reminders for reorders and supplier follow-ups.</li>
-      <li>Requires a configured backend with Gemini and a database.</li>
+      <li>Requires a configured backend with OpenAI and a database.</li>
     </ul>
     <button type="button" className="primary" style={{ width: '100%', marginTop: 14 }} onClick={onClose}>Got it</button>
   </ModalShell>
