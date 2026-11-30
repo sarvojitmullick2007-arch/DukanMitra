@@ -4,10 +4,10 @@ import {
   Bell, Box, ChevronRight, CircleHelp, LayoutDashboard, Menu, Mic, MicOff,
   PackagePlus, Play, Plus, Search, Settings, Sparkles,
   TrendingUp, Volume2, X, Zap, ArrowUpRight, AlertTriangle, ReceiptText,
-  Trash2, Pencil, LogOut, Calendar, Check
+  Trash2, Pencil, LogOut, Calendar, Check, Keyboard
 } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { uploadRecording, interpret, execute } from './services/voice-api'
+import { uploadRecording, interpret, execute, getVoiceStatus } from './services/voice-api'
 import * as api from './services/api'
 import Login from './Login'
 
@@ -53,9 +53,12 @@ export default function App() {
   const [stockFilter, setStockFilter] = useState('all')
   const [modal, setModal] = useState(null)
   const [toast, setToast] = useState('')
+  const [aiStatus, setAiStatus] = useState(null)
+  const [aiError, setAiError] = useState(null)
   const recorder = useRef(null)
   const chunks = useRef([])
   const lastError = useRef(null)
+  const submitting = useRef(false)
 
   const notify = (msg) => { setToast(msg); setTimeout(() => setToast(''), 3200) }
 
@@ -71,6 +74,11 @@ export default function App() {
   }
 
   useEffect(() => { if (token) void loadAll() }, [token])
+  useEffect(() => {
+    let alive = true
+    getVoiceStatus().then((s) => { if (alive) { setAiStatus(s); setAiError(null) } }).catch((e) => { if (alive) { setAiStatus(null); setAiError(e instanceof Error ? e : new Error('Voice status is unavailable.')) } })
+    return () => { alive = false }
+  }, [token, page])
   useEffect(() => {
     const handler = () => { api.clearToken(); setToken(null) }
     window.addEventListener('dm:unauthorized', handler)
@@ -117,10 +125,12 @@ export default function App() {
     } catch (e) { setStage('error'); setLastFailed(raw); respond(e instanceof Error ? e.message : 'I could not understand that request.', 'ERROR') }
   }
 
-  const handleCommand = (raw) => {
-    const command = raw.trim(); if (!command) return
-    setChats(c => [...c, { role: 'user', text: command }]); setInput('')
-    void runCommand(command)
+  const handleCommand = async (raw) => {
+    const command = raw.trim()
+    if (!command || submitting.current) return
+    submitting.current = true
+    setChats(c => [...c, { role: 'user', text: command }])
+    try { await runCommand(command); setInput('') } finally { submitting.current = false }
   }
 
   const confirmPending = () => { if (pending) { const p = pending; setPending(null); void execCommand(p.command, p.key, true, p.raw) } }
@@ -131,6 +141,7 @@ export default function App() {
   const mic = async () => {
     if (stage === 'recording') { recorder.current?.stop(); return }
     if (stage === 'requesting' || stage === 'transcribing' || stage === 'understanding' || stage === 'executing') return
+    if (aiStatus && !aiStatus.available) { respond('AI service is not configured. Add GEMINI_API_KEY on the server, or type your request below.', 'VOICE UNAVAILABLE'); return }
     if (!window.isSecureContext) { respond('Microphone access requires HTTPS or localhost.', 'VOICE UNAVAILABLE'); return }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { respond('Voice recording is not supported in this browser. You can type a request below.', 'VOICE UNAVAILABLE'); return }
     setStage('requesting')
@@ -153,18 +164,22 @@ export default function App() {
     r.ondataavailable = e => { if (e.data.size > 0) chunks.current.push(e.data) }
     r.onstop = async () => {
       tracks.forEach(t => t.stop()); recorder.current = null
+      if (submitting.current) return
       const blob = new Blob(chunks.current, { type: r.mimeType || 'audio/webm' })
       if (blob.size < 100) { setStage('idle'); respond('The recording was empty. Please record again.', 'ERROR'); return }
+      submitting.current = true
       setStage('transcribing')
       try {
-        const { transcript } = await uploadRecording(blob, token)
-        setChats(c => [...c, { role: 'user', text: transcript }]); setStage('understanding')
-        const { command } = await interpret(transcript)
-        await execCommand(command, crypto.randomUUID(), false, transcript)
+        const { transcript, original, language, command } = await uploadRecording(blob, token)
+        const spoken = original || transcript
+        setChats(c => [...c, { role: 'user', text: spoken }])
+        if (language && language !== 'en' && transcript && transcript !== spoken) setChats(c => [...c, { role: 'ai', text: `Translated from ${language}: ${transcript}`, tag: 'TRANSLATED' }])
+        setStage('understanding')
+        await execCommand(command, crypto.randomUUID(), false, spoken)
       } catch (e) {
         const code = e?.code
         respond(e instanceof Error ? e.message : 'Voice processing failed.', code ? `ERROR · ${code}` : 'ERROR')
-      }
+      } finally { submitting.current = false }
     }
     r.start(); setStage('recording')
   }
@@ -198,7 +213,7 @@ export default function App() {
 
   const content =
     page === 'Overview' ? <Overview products={products} todaySales={todaySales} purchasesToday={summary?.todayPurchases ?? 0} inventoryValue={inventoryValue} low={low} series={salesSeries} onVoice={() => setPage('Voice Assistant')} onInventory={() => setPage('Inventory')} onAlerts={() => setPage('Alerts')} onAnalytics={() => setPage('Analytics')} /> :
-      page === 'Voice Assistant' ? <Voice chats={chats} stage={stage} input={input} setInput={setInput} submit={handleCommand} mic={mic} say={say} pending={pending} onConfirm={confirmPending} onCancel={cancelPending} onEdit={editPending} onRetry={retry} canRetry={!!lastFailed && stage === 'error'} /> :
+      page === 'Voice Assistant' ? <Voice chats={chats} stage={stage} input={input} setInput={setInput} submit={handleCommand} mic={mic} say={say} pending={pending} onConfirm={confirmPending} onCancel={cancelPending} onEdit={editPending} onRetry={retry} canRetry={!!lastFailed && stage === 'error'} aiReady={aiStatus?.available === true} aiLoaded={!!aiStatus} aiProvider={aiStatus?.provider} aiLocal={aiStatus?.local} aiError={aiError} /> :
         page === 'Inventory' ? <Inventory products={filtered} total={products.length} search={invSearch} setSearch={setInvSearch} filter={stockFilter} setFilter={setStockFilter} onAdd={() => setModal({ type: 'product' })} onEdit={p => setModal({ type: 'product', product: p })} onDelete={removeProduct} onVoice={() => setPage('Voice Assistant')} /> :
           page === 'Transactions' ? <Transactions txs={txs} onVoice={() => setPage('Voice Assistant')} /> :
             page === 'Analytics' ? <Analytics series={salesSeries} total={salesSeries.reduce((a, x) => a + x.v, 0)} movers={movers} onVoice={() => setPage('Voice Assistant')} /> :
@@ -276,13 +291,18 @@ const stageText = {
   error: { title: 'Something went wrong', sub: 'You can retry or rephrase your request.' },
 }
 
-function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onConfirm, onCancel, onEdit, onRetry, canRetry }) {
+function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onConfirm, onCancel, onEdit, onRetry, canRetry, aiReady, aiLoaded, aiProvider, aiLocal, aiError }) {
   const latest = chats[chats.length - 1]
+  const inputRef = useRef(null)
+  const openTyping = () => inputRef.current?.focus()
   const multiplier = stage === 'recording' ? 42 : 12
   const busy = stage === 'requesting' || stage === 'transcribing' || stage === 'understanding' || stage === 'executing'
   const t = stageText[stage]
+  const providerLabel = 'Gemini'
+  const unavailableText = 'AI service is not configured. Add GEMINI_API_KEY on the server, or type your request below.'
   return <div className="page voice-page">
-    <section className="voice-top"><div><span className="pill"><span className="status-dot"></span> ASSISTANT ONLINE</span><h2>Talk to your shop</h2><p>Speak naturally in English or Hinglish. I’ll handle the details.</p></div><div className="voice-cap"><Volume2 size={18} /><span>Hindi & English ready</span></div></section>
+    <section className="voice-top"><div><span className="pill"><span className="status-dot"></span> ASSISTANT ONLINE</span><h2>Talk to your shop</h2><p>Speak naturally in English or Hinglish. I’ll handle the details.</p></div><div className="voice-cap"><Volume2 size={18} /><span>{aiLoaded ? providerLabel : 'Voice ready'}</span></div></section>
+    {(aiError || (aiLoaded && !aiReady)) && <div role="status" style={{ margin: '0 0 12px', padding: '12px 14px', borderRadius: 10, background: '#fff4e5', border: '1px solid #ffcf99', color: '#8a4b00', fontSize: 14 }}>{aiError?.message ?? unavailableText}</div>}
     <section className={'voice-stage ' + stage}>
       <div className="ambient a1" /><div className="ambient a2" />
       <div className="wave">{Array.from({ length: 31 }, (_, i) => <i key={i} style={{ height: `${14 + Math.abs(Math.sin(i * 1.75)) * multiplier}px` }} />)}</div>
@@ -292,8 +312,14 @@ function Voice({ chats, stage, input, setInput, submit, mic, say, pending, onCon
       {stage === 'recording' && <button className="cancel" onClick={mic}><X size={15} /> Cancel recording</button>}
       {pending && stage === 'confirming' && <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', justifyContent: 'center' }}><button className="primary" onClick={onConfirm}><Check size={15} /> Confirm</button><button onClick={onEdit}><Pencil size={15} /> Edit</button><button onClick={onCancel}><X size={15} /> Cancel</button></div>}
       {canRetry && <button style={{ marginTop: 12 }} onClick={onRetry}>Retry last request</button>}
-      {!pending && <form className="command-input" onSubmit={e => { e.preventDefault(); submit(input) }}><input placeholder="Or type a request, e.g. add 10 kg sugar" value={input} onChange={e => setInput(e.target.value)} /><button className="primary" type="submit">Send</button></form>}
     </section>
+    <div className="text-command" style={{ marginTop: 14 }}>
+      <button type="button" className="type-toggle" onClick={openTyping}><Keyboard size={15} /> Type your request</button>
+      <form className="command-input" onSubmit={e => { e.preventDefault(); submit(input) }} style={{ background: '#fff4c2', border: '1px solid #e8d98a', borderRadius: 10, padding: 6 }}>
+        <input ref={inputRef} placeholder="Type a request, e.g. sell 2 kg rice" value={input} disabled={busy} onChange={e => setInput(e.target.value)} style={{ background: 'transparent', color: '#5a4a00', border: 'none' }} />
+        <button className="primary" type="submit" disabled={busy || !input.trim()} style={{ background: '#5a4a00', color: '#fff8e1', border: '1px solid #5a4a00' }}>Send</button>
+      </form>
+    </div>
     <section className="conversation">
       <div className="conversation-title"><div><p>CONVERSATION</p><h3>Today’s assistant activity</h3></div><button onClick={() => say(latest?.text || '')}><Play size={14} /> Replay last response</button></div>
       <div className="messages">{chats.slice(-5).map((c, i) => <div className={'message ' + c.role} key={i}>{c.tag && <span className="pill">{c.tag}</span>}<p>{c.text}</p></div>)}</div>
@@ -439,7 +465,7 @@ function HelpDialog({ onClose }) {
       <li>The assistant transcribes, understands, and updates inventory securely.</li>
       <li>Manage products, view transactions, analytics, and low-stock alerts.</li>
       <li>Create reminders for reorders and supplier follow-ups.</li>
-      <li>Requires a configured backend with OpenAI and a database.</li>
+      <li>Requires a configured backend with Gemini and a database.</li>
     </ul>
     <button type="button" className="primary" style={{ width: '100%', marginTop: 14 }} onClick={onClose}>Got it</button>
   </ModalShell>

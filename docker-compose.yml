@@ -9,20 +9,16 @@ services:
       DATABASE_URL: "${DATABASE_URL:-}"
       DATABASE_URL_UNPOOLED: "${DATABASE_URL_UNPOOLED:-}"
       JWT_SECRET: "${JWT_SECRET:-}"
-      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
-      TRANSCRIPTION_MODEL: "${TRANSCRIPTION_MODEL:-whisper-1}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_AUDIO_MODEL: "${GEMINI_AUDIO_MODEL:-gemini-4-hydrogen}"
+      GEMINI_TIMEOUT_MS: "${GEMINI_TIMEOUT_MS:-120000}"
+      GEMINI_MAX_RETRIES: "${GEMINI_MAX_RETRIES:-2}"
+      GEMINI_RETRY_BASE_MS: "${GEMINI_RETRY_BASE_MS:-500}"
+      GEMINI_RETRY_MAX_MS: "${GEMINI_RETRY_MAX_MS:-8000}"
+      GEMINI_RETRY_MAX_DURATION_MS: "${GEMINI_RETRY_MAX_DURATION_MS:-20000}"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:3000}"
-      VOICE_PROVIDER: "${VOICE_PROVIDER:-local}"
-      OPENAI_VOICE_FALLBACK_ENABLED: "${OPENAI_VOICE_FALLBACK_ENABLED:-false}"
-      WHISPER_URL: "${WHISPER_URL:-http://whisper:8080}"
-      WHISPER_MODEL: "${WHISPER_MODEL:-small}"
-      WHISPER_LANGUAGE: "${WHISPER_LANGUAGE:-auto}"
-      WHISPER_TRANSLATE: "${WHISPER_TRANSLATE:-true}"
     expose:
       - "4000"
-    depends_on:
-      whisper:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -30,47 +26,15 @@ services:
       retries: 5
       start_period: 10s
 
-  whisper-init:
-    image: ghcr.io/ggml-org/whisper.cpp:main
-    command:
-      - "set -e; /app/models/download-ggml-model.sh ${WHISPER_MODEL:-small} /models; test -s /models/ggml-${WHISPER_MODEL:-small}.bin"
-    environment:
-      WHISPER_MODEL: "${WHISPER_MODEL:-small}"
-    volumes:
-      - whisper-models:/models
-    restart: "no"
-
-  whisper:
-    image: ghcr.io/ggml-org/whisper.cpp:main
-    command:
-      - "whisper-server --host 0.0.0.0 --port 8080 -m /models/ggml-${WHISPER_MODEL:-small}.bin -l auto -tr"
-    environment:
-      WHISPER_MODEL: "${WHISPER_MODEL:-small}"
-    volumes:
-      - whisper-models:/models
-    expose:
-      - "8080"
-    depends_on:
-      whisper-init:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 10
-      start_period: 120s
-
   web:
     build:
       context: .
       target: web
       args:
         VITE_API_URL: ""
+        VITE_VOICE_TIMEOUT_MS: "${VITE_VOICE_TIMEOUT_MS:-120000}"
     ports:
       - "3000:3000"
     depends_on:
       backend:
         condition: service_healthy
-
-volumes:
-  whisper-models:

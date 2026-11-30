@@ -1,64 +1,50 @@
 import { Router } from 'express'
 import multer from 'multer'
-import { integrations, voice } from '../config.js'
 import { prisma } from '../lib/prisma.js'
-import { interpretAuto } from '../services/interpreter.js'
+import { interpretText, processAudio, mapGeminiError } from '../services/gemini.js'
 import { executeCommand } from '../services/business.js'
-import { transcribeAuto, openaiClientReady, mapOpenAiError, TRANSCRIPTION_MODEL } from '../services/transcriber.js'
-import { whisperConfigured, whisperHealth } from '../services/whisper.js'
+import { getProviderStatus } from '../services/provider-status.js'
+import { AppError, errorResponse } from '../services/errors.js'
 import { requireAuth } from '../middleware/auth.js'
 
 export const voiceRouter = Router()
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } })
 
-const LANGUAGES = ['auto', 'hi', 'en', 'bn', 'mr', 'ta', 'te', 'gu', 'kn', 'ml', 'pa']
-
-async function providerStatus() {
-  const configured = whisperConfigured()
-  const localReady = configured && (await whisperHealth()).ok
-  const openaiReady = integrations.openai && openaiClientReady()
-  return {
-    provider: voice.provider,
-    available: voice.provider === 'local' ? localReady : openaiReady,
-    openai: { configured: integrations.openai, clientReady: openaiClientReady(), fallbackEnabled: voice.openaiFallback },
-    local: { configured, healthy: localReady, url: voice.whisperUrl, model: voice.whisperModel, languages: LANGUAGES, translate: voice.whisperTranslate },
-    model: voice.provider === 'local' ? voice.whisperModel : TRANSCRIPTION_MODEL,
-    integrations,
-  }
-}
-
-function mapError(error) {
+export function mapVoiceError(error) {
+  if (error instanceof AppError) return { status: error.status, code: error.code, message: error.message }
   if (error?.status && error?.code) return { status: error.status, code: error.code, message: error.message }
-  return mapOpenAiError(error)
+  return mapGeminiError(error)
 }
 
 voiceRouter.get('/status', async (_req, res) => {
-  const status = await providerStatus()
+  const status = await getProviderStatus()
   res.json({ ...status, transcription: status.available ? 'ready' : 'not_configured' })
 })
 
 voiceRouter.post('/transcribe', requireAuth, upload.single('audio'), async (req, res, next) => {
   try {
     if (!req.file || req.file.size < 100) return res.status(400).json({ error: 'The recording was empty or too short.', code: 'empty_audio' })
-    const status = await providerStatus()
+    const status = await getProviderStatus()
     if (!status.available) {
-      const code = voice.provider === 'local' ? 'local_unavailable' : 'config_missing'
-      const message = voice.provider === 'local'
-        ? 'The local speech service is unavailable. Start the whisper service.'
-        : 'Voice transcription is unavailable until OPENAI_API_KEY is configured on the server.'
-      return res.status(503).json({ error: message, code })
+      return res.status(503).json({ error: 'Voice processing is unavailable until GEMINI_API_KEY is configured on the server.', code: 'config_missing' })
     }
     let result
     try {
-      result = await transcribeAuto(req.file.buffer, req.file.originalname ?? 'recording.webm', req.file.mimetype)
+      result = await processAudio(req.file.buffer, req.file.originalname ?? 'recording.webm', req.file.mimetype)
     } catch (error) {
-      const mapped = mapError(error)
+      const mapped = mapVoiceError(error)
       return res.status(mapped.status).json({ error: mapped.message, code: mapped.code })
     }
-    const text = String(result.text ?? '').trim()
-    if (!text) return res.status(422).json({ error: 'No speech was detected in the recording. Please try again.', code: 'empty_transcript' })
-    const interaction = await prisma.voiceInteraction.create({ data: { shopId: req.auth.shopId, transcript: text, status: 'TRANSCRIBED' } })
-    res.json({ interactionId: interaction.id, transcript: text, original: text, language: result.language, task: result.task, provider: result.provider })
+    const interaction = await prisma.voiceInteraction.create({ data: { shopId: req.auth.shopId, transcript: result.transcript, status: 'TRANSCRIBED' } })
+    res.json({
+      interactionId: interaction.id,
+      transcript: result.transcript,
+      original: result.original,
+      language: result.language,
+      task: result.task,
+      provider: result.provider,
+      command: result.command,
+    })
   } catch (error) { next(error) }
 })
 
@@ -68,9 +54,9 @@ voiceRouter.post('/interpret', requireAuth, async (req, res, next) => {
     if (!text) return res.status(400).json({ error: 'A transcript is required.', code: 'empty_transcript' })
     let command
     try {
-      command = await interpretAuto(text)
+      command = await interpretText(text)
     } catch (error) {
-      const mapped = mapError(error)
+      const mapped = mapVoiceError(error)
       return res.status(mapped.status).json({ error: mapped.message, code: mapped.code })
     }
     res.json({ command })
@@ -86,6 +72,8 @@ voiceRouter.post('/execute', requireAuth, async (req, res, next) => {
     const result = await executeCommand(req.auth.shopId, command, key, confirmed)
     res.json(result)
   } catch (error) {
+    const mapped = errorResponse(error)
+    if (mapped) return res.status(mapped.status).json(mapped.body)
     const message = error instanceof Error ? error.message : 'Execution failed.'
     if (/insufficient stock/i.test(message)) return res.status(409).json({ error: message, code: 'insufficient_stock' })
     next(error)

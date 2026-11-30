@@ -2,6 +2,7 @@ import { Prisma, TransactionType } from '@prisma/client'
 import { prisma } from '../lib/prisma.js'
 import { matchProduct } from './product-matcher.js'
 import { toBase } from './units.js'
+import { AppError } from './errors.js'
 
 const decimal = (n) => new Prisma.Decimal(n)
 
@@ -20,15 +21,20 @@ export async function executeCommand(shopId, command, idempotencyKey, confirmed 
   if (QUERY_INTENTS.includes(command.intent)) return answerQuery(shopId, command)
   if (command.intent === 'create_reminder') return createReminder(shopId, command)
   if (command.intent === 'undo_transaction') return undoLast(shopId, idempotencyKey)
-  if (!ACTION_INTENTS.includes(command.intent)) throw new Error('This command needs clarification before it can be executed.')
+  if (!ACTION_INTENTS.includes(command.intent)) throw new AppError('This command needs clarification before it can be executed.', 'clarification_required', 400)
   if (command.requiresConfirmation && !confirmed) return { status: 'confirmation_required', message: 'Please confirm the details before I change your shop records.', command }
-  if (!command.quantity || !command.unit) throw new Error('Please include the quantity and unit.')
+  if (!command.quantity || !command.unit) throw new AppError('Please include the quantity and unit.', 'missing_quantity', 400)
 
   const unit = command.unit
   const match = await matchProduct(shopId, command)
   if (!match.product) return { status: 'clarification_required', message: match.clarification }
   const product = match.product
-  const qty = toBase(command.quantity, command.unit, product.baseUnit)
+  let qty
+  try {
+    qty = toBase(command.quantity, command.unit, product.baseUnit)
+  } catch {
+    throw new AppError(`Cannot convert ${command.unit} to ${product.baseUnit}.`, 'unit_mismatch', 400)
+  }
 
   return prisma.$transaction(async tx => {
     const existing = await tx.transaction.findUnique({ where: { idempotencyKey } })
@@ -39,13 +45,13 @@ export async function executeCommand(shopId, command, idempotencyKey, confirmed 
 
     if (isSale) {
       const upd = await tx.inventory.updateMany({ where: { productId: product.id, quantityBase: { gte: qty } }, data: { quantityBase: { decrement: qty } } })
-      if (upd.count === 0) throw new Error(`Insufficient stock: only ${inventory.quantityBase.toString()} ${product.baseUnit.toLowerCase()} available.`)
+      if (upd.count === 0) throw new AppError(`Insufficient stock: only ${inventory.quantityBase.toString()} ${product.baseUnit.toLowerCase()} available.`, 'insufficient_stock', 409)
     } else {
       await tx.inventory.update({ where: { productId: product.id }, data: { quantityBase: { increment: qty } } })
     }
 
     const price = isSale ? product.sellingPrice : (command.price === undefined ? product.purchaseCost : decimal(command.price))
-    if (isSale && !price) throw new Error(`No selling price is set for ${product.name}. Please add a price first.`)
+    if (isSale && !price) throw new AppError(`No selling price is set for ${product.name}. Please add a price first.`, 'missing_price', 409)
     const amount = price?.mul(qty) ?? null
 
     const transaction = await tx.transaction.create({ data: { shopId, type: isSale ? TransactionType.SALE : TransactionType.PURCHASE, idempotencyKey, amount, source: 'voice' } })
@@ -83,7 +89,7 @@ async function undoLast(shopId, idempotencyKey) {
     if (last.sale) for (const it of last.sale.items) await tx.inventory.update({ where: { productId: it.productId }, data: { quantityBase: { increment: it.quantityBase } } })
     if (last.purchase) for (const it of last.purchase.items) {
       const upd = await tx.inventory.updateMany({ where: { productId: it.productId, quantityBase: { gte: it.quantityBase } }, data: { quantityBase: { decrement: it.quantityBase } } })
-      if (upd.count === 0) throw new Error('Cannot undo purchase: stock is lower than the purchased quantity.')
+      if (upd.count === 0) throw new AppError('Cannot undo purchase: stock is lower than the purchased quantity.', 'insufficient_stock', 409)
     }
     if (last.adjustment) await tx.inventory.update({ where: { productId: last.adjustment.productId }, data: { quantityBase: { increment: last.adjustment.quantityDeltaBase.mul(-1) } } })
 

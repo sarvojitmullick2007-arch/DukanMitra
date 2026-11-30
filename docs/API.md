@@ -6,7 +6,7 @@ frontend). All `/api/*` routes except `auth` and `voice/status` require a
 
 ## Health
 
-`GET /health` → `{ ok: true, integrations: { database, openai } }`
+`GET /health` → `{ ok: true, integrations: { database, gemini }, voice: { provider, geminiConfigured }, gemini: { configured, clientReady, model, timeoutMs }, transcription: "ready" | "not_configured" }`
 
 ## Auth
 
@@ -49,7 +49,7 @@ frontend). All `/api/*` routes except `auth` and `voice/status` require a
 
 ## Voice (auth required for transcribe/interpret/execute)
 
-- `GET /api/voice/status` → `{ provider, available, openai, local, transcription }` (public).
-- `POST /api/voice/transcribe` (multipart `audio`) → `{ interactionId, transcript, original, language, provider }`; 503 when the selected provider is unavailable.
-- `POST /api/voice/interpret` — `{ text }` → `{ command }`; uses the selected provider (local interpreter or OpenAI).
+- `GET /api/voice/status` → `{ provider, available, gemini, model, languages, integrations, transcription }` (public).
+- `POST /api/voice/transcribe` (multipart `audio`) → `{ interactionId, transcript, original, language, task, provider, command }`; 503 when Gemini is unavailable.
+- `POST /api/voice/interpret` — `{ text }` → `{ command }`; uses Gemini text interpretation.
 - `POST /api/voice/execute` — headers `Idempotency-Key`, body `{ command, confirmed? }` → execution result (`executed` / `confirmation_required` / `already_processed` / `answered` / `clarification_required`).

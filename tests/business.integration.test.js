@@ -38,7 +38,7 @@ test('business: sale decrements stock, oversell rejected, idempotent, undo rever
   await prisma.user.delete({ where: { id: user.id } })
 })
 
-test('voice: interpret returns a structured command', { skip: (process.env.VOICE_PROVIDER ?? 'local') !== 'local' && !process.env.OPENAI_API_KEY && 'no voice provider configured' }, async () => {
+test('voice: interpret returns a structured command', { skip: process.env.GEMINI_INTEGRATION === '1' && process.env.GEMINI_API_KEY ? false : 'set GEMINI_INTEGRATION=1 and GEMINI_API_KEY to run' }, async () => {
   const { interpretAuto } = await import('../backend/src/services/interpreter.js')
   const cmd = await interpretAuto('I sold 2 packets of Maggi')
   assert.equal(cmd.intent, 'record_sale')
