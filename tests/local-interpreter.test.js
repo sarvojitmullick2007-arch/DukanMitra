@@ -17,6 +17,12 @@ test('number words are parsed', () => {
   assert.equal(c.unit, 'KILOGRAM')
 })
 
+test('plural units and trailing punctuation are cleaned', () => {
+  const c = interpretLocal('Sell 2 kgs of rice.')
+  assert.equal(c.product, 'rice')
+  assert.equal(c.unit, 'KILOGRAM')
+})
+
 test('add 50 packets of Parle-G is an inventory addition', () => {
   const c = interpretLocal('add 50 packets of Parle-G')
   assert.equal(c.intent, 'add_inventory')

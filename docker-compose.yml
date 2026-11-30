@@ -22,7 +22,7 @@ services:
       - "4000"
     depends_on:
       whisper:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -30,21 +30,31 @@ services:
       retries: 5
       start_period: 10s
 
-  whisper:
+  whisper-init:
     image: ghcr.io/ggml-org/whisper.cpp:main
-    entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'set -e; M="$${WHISPER_MODEL:-small}"; if [ ! -f "/models/ggml-$M.bin" ]; then (cd /app && ./models/download-ggml-model.sh "$M" /models) || download-ggml-model.sh "$M" /models; fi; S=/app/build/bin/whisper-server; [ -x "$S" ] || S=whisper-server; exec "$S" --host 0.0.0.0 --port 8080 -m "/models/ggml-$M.bin" -l auto -tr'
+      - "set -e; /app/models/download-ggml-model.sh ${WHISPER_MODEL:-small} /models; test -s /models/ggml-${WHISPER_MODEL:-small}.bin"
     environment:
       WHISPER_MODEL: "${WHISPER_MODEL:-small}"
     volumes:
       - whisper-models:/models
-    ports:
-      - "8080:8080"
+    restart: "no"
+
+  whisper:
+    image: ghcr.io/ggml-org/whisper.cpp:main
+    command:
+      - "whisper-server --host 0.0.0.0 --port 8080 -m /models/ggml-${WHISPER_MODEL:-small}.bin -l auto -tr"
+    environment:
+      WHISPER_MODEL: "${WHISPER_MODEL:-small}"
+    volumes:
+      - whisper-models:/models
     expose:
       - "8080"
+    depends_on:
+      whisper-init:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health >/dev/null 2>&1 || curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1 || exit 1"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
       interval: 15s
       timeout: 5s
       retries: 10

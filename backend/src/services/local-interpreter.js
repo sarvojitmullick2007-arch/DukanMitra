@@ -9,9 +9,9 @@ const NUMBER_WORDS = {
 }
 
 const UNIT_WORDS = [
-  [/^(kilograms?|kilos?|kg|kilo)$/i, 'KILOGRAM'],
-  [/^(grams?|gram|gm|g)$/i, 'GRAM'],
-  [/^(millilitres?|milliliters?|ml)$/i, 'MILLILITRE'],
+  [/^(kilograms?|kilos?|kgs?|kg|kilo)$/i, 'KILOGRAM'],
+  [/^(grams?|gms?|gm|g)$/i, 'GRAM'],
+  [/^(millilitres?|milliliters?|mls?|ml)$/i, 'MILLILITRE'],
   [/^(litres?|liters?|litre|liter|l)$/i, 'LITRE'],
   [/^(packets?|packet|pkt)$/i, 'PACKET'],
   [/^(bottles?|bottle|btl)$/i, 'BOTTLE'],
@@ -19,7 +19,7 @@ const UNIT_WORDS = [
   [/^(boxes?|box)$/i, 'BOX'],
 ]
 
-const UNIT_PATTERN = '(kilograms?|kilos?|kg|kilo|grams?|gm|g|millilitres?|milliliters?|ml|litres?|liters?|litre|liter|l|packets?|pkt|bottles?|btl|pieces?|pcs|boxes?|box)'
+const UNIT_PATTERN = '(kilograms?|kilos?|kgs?|kg|kilo|grams?|gms?|gm|g|millilitres?|milliliters?|mls?|ml|litres?|liters?|litre|liter|l|packets?|pkt|bottles?|btl|pieces?|pcs|boxes?|box)'
 
 const FILLERS = /\b(please|kindly|for|me|my|the|a|an|some|of|to|in|on|today|now|just|want|need|i|we|you|shop|inventory|stock|add|added|adds|sell|sold|sells|selling|purchase|purchased|buy|bought|restock|restocked|record|entry|delivered|received|what|is|are|was|were|how|much|many|left|remain|available|have|has|do|does|did|there|any|all|list|show|get|tell|items?|item)\b/gi
 
@@ -47,7 +47,7 @@ function extractProduct(text, match) {
   if (match?.[0]) p = p.replace(match[0], ' ')
   p = p.replace(/\b\d+(?:\.\d+)?\b/g, ' ')
   if (match?.[1] && Number.isNaN(Number(match[1]))) p = p.replace(new RegExp(`\\b${match[1]}\\b`, 'gi'), ' ')
-  p = p.replace(FILLERS, ' ').replace(/\s+/g, ' ').trim()
+  p = p.replace(FILLERS, ' ').replace(/\s+/g, ' ').replace(/\s+([.,!?;:])/g, '$1').replace(/^[\s.,!?;:]+|[\s.,!?;:]+$/g, '').trim()
   return p || undefined
 }
 

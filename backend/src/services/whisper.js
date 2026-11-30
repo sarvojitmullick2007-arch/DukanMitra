@@ -44,7 +44,7 @@ export async function transcribeLocal(buffer, filename, mime) {
 
     const form = new FormData()
     form.append('file', new Blob([wav], { type: 'audio/wav' }), 'recording.wav')
-    form.append('response_format', 'verbose_json')
+    form.append('response_format', 'json')
     form.append('language', voice.whisperLanguage)
     form.append('translate', voice.whisperTranslate ? 'true' : 'false')
 
